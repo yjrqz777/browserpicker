@@ -15,6 +15,7 @@ data class InterceptRequest(
     val targetPackage: String? = null,
     val isCustomTab: Boolean = false,
     val isInAppWebView: Boolean = false,
+    val isSystemResolver: Boolean = false,
     val userId: Int = 0
 )
 
@@ -83,6 +84,10 @@ object InterceptDecision {
             if (caller in config.knownBrowsers) {
                 return DecisionResult.Allow("browser_self_navigation")
             }
+        } else if (request.isSystemResolver) {
+            if (caller in config.knownBrowsers) {
+                return DecisionResult.Allow("browser_self_navigation")
+            }
         } else {
             if (caller.isNotEmpty() && caller == target) {
                 return DecisionResult.Allow("browser_self_navigation")
@@ -92,6 +97,24 @@ object InterceptDecision {
             }
             if (request.isCustomTab && !config.interceptCustomTabs) {
                 return DecisionResult.Allow("custom_tabs_disabled")
+            }
+        }
+
+        val forceRewrite = request.isInAppWebView || request.isSystemResolver
+
+        if (caller in PrefsKeys.PORTAL_PACKAGES && config.portalBrowser.isNotBlank()) {
+            return if (config.portalBrowser == PrefsKeys.PORTAL_ACTION_BYPASS) {
+                DecisionResult.Allow("portal_rule_bypass")
+            } else {
+                resolveDirectDecision(
+                    desiredBrowser = config.portalBrowser,
+                    currentTarget = target,
+                    isCustomTab = request.isCustomTab,
+                    stripCustomTabs = config.stripCustomTabsExtras,
+                    forceRewrite = forceRewrite,
+                    directReason = "portal_rule_direct",
+                    sameTargetReason = "portal_rule_already_target"
+                )
             }
         }
 
@@ -123,7 +146,7 @@ object InterceptDecision {
                     currentTarget = target,
                     isCustomTab = request.isCustomTab,
                     stripCustomTabs = config.stripCustomTabsExtras,
-                    isInAppWebView = request.isInAppWebView,
+                    forceRewrite = forceRewrite,
                     directReason = "domain_rule_direct",
                     sameTargetReason = "domain_rule_already_target"
                 )
@@ -139,17 +162,17 @@ object InterceptDecision {
                     currentTarget = target,
                     isCustomTab = request.isCustomTab,
                     stripCustomTabs = config.stripCustomTabsExtras,
-                    isInAppWebView = request.isInAppWebView,
+                    forceRewrite = forceRewrite,
                     directReason = "app_rule_direct",
                     sameTargetReason = "app_rule_already_target"
                 )
             }
         }
 
-        val defaultReason = if (request.isInAppWebView) {
-            "in_app_webview_intercept"
-        } else {
-            "default_browser_intercept"
+        val defaultReason = when {
+            request.isInAppWebView -> "in_app_webview_intercept"
+            request.isSystemResolver -> "system_resolver_intercept"
+            else -> "default_browser_intercept"
         }
         return DecisionResult.RedirectToPicker(defaultReason)
     }
@@ -159,7 +182,7 @@ object InterceptDecision {
         currentTarget: String,
         isCustomTab: Boolean,
         stripCustomTabs: Boolean,
-        isInAppWebView: Boolean,
+        forceRewrite: Boolean,
         directReason: String,
         sameTargetReason: String
     ): DecisionResult {
@@ -168,7 +191,7 @@ object InterceptDecision {
             return DecisionResult.RedirectToPicker("direct_rule_missing_target")
         }
         val shouldStrip = isCustomTab && stripCustomTabs
-        if (!isInAppWebView && browser == currentTarget && !shouldStrip) {
+        if (!forceRewrite && browser == currentTarget && !shouldStrip) {
             return DecisionResult.Allow(sameTargetReason)
         }
         return DecisionResult.RedirectDirect(

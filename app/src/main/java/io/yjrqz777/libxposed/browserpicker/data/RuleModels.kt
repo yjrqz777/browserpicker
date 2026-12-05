@@ -1,5 +1,7 @@
 package io.yjrqz777.libxposed.browserpicker.data
 
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 enum class RuleAction {
@@ -252,5 +254,108 @@ object UrlCleaner {
     private fun isTrackingKey(keyLower: String): Boolean {
         if (keyLower in TRACKING_EXACT_KEYS) return true
         return TRACKING_PREFIXES.any { prefix -> keyLower.startsWith(prefix) }
+    }
+
+    private val REDIRECT_WRAPPER_HOSTS = setOf(
+        "wx.mail.qq.com",
+        "mail.qq.com",
+        "weixin110.qq.com",
+        "c.pc.qq.com",
+        "link.zhihu.com",
+        "link.juejin.cn",
+        "link.csdn.net",
+        "weibo.cn"
+    )
+
+    private val REDIRECT_PATH_KEYWORDS = listOf(
+        "xmsafejump",
+        "xmspamcheck",
+        "safejump",
+        "safelink",
+        "sinaurl",
+        "middle",
+        "redirect",
+        "jump"
+    )
+
+    private val REDIRECT_PARAM_KEYS = listOf(
+        "url",
+        "target",
+        "target_url",
+        "jump_url",
+        "redirect",
+        "redirect_url",
+        "u",
+        "to",
+        "link",
+        "dest",
+        "pfurl"
+    )
+
+    fun isRedirectWrapperUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val host = extractHost(rawUrl) ?: return false
+        val lowerUrl = rawUrl.lowercase(Locale.ROOT)
+        if (host in REDIRECT_WRAPPER_HOSTS) {
+            return REDIRECT_PATH_KEYWORDS.any { lowerUrl.contains(it) } ||
+                host == "link.zhihu.com" ||
+                host == "link.juejin.cn" ||
+                host == "link.csdn.net"
+        }
+        return false
+    }
+
+    fun unwrapRedirectUrl(rawUrl: String, maxDepth: Int = 2): String {
+        var current = rawUrl.trim()
+        repeat(maxDepth) {
+            if (!isRedirectWrapperUrl(current)) return current
+            val extracted = extractEmbeddedUrlFromQuery(current) ?: return current
+            if (extracted == current) return current
+            current = extracted
+        }
+        return current
+    }
+
+    private fun extractEmbeddedUrlFromQuery(rawUrl: String): String? {
+        val hashIdx = rawUrl.indexOf('#')
+        val withoutFragment = if (hashIdx >= 0) rawUrl.substring(0, hashIdx) else rawUrl
+        val queryIdx = withoutFragment.indexOf('?')
+        if (queryIdx < 0) return null
+        val query = withoutFragment.substring(queryIdx + 1)
+        if (query.isEmpty()) return null
+
+        val params = LinkedHashMap<String, String>()
+        for (pair in query.split('&')) {
+            val eqIdx = pair.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = pair.substring(0, eqIdx).trim().lowercase(Locale.ROOT)
+            val rawVal = pair.substring(eqIdx + 1).trim()
+            if (rawVal.isNotEmpty()) {
+                params[key] = rawVal
+            }
+        }
+
+        for (key in REDIRECT_PARAM_KEYS) {
+            val rawVal = params[key] ?: continue
+            val decoded = decodeUrlSafely(rawVal)
+            if (decoded.startsWith("http://", ignoreCase = true) ||
+                decoded.startsWith("https://", ignoreCase = true)
+            ) {
+                return decoded
+            }
+        }
+        return null
+    }
+
+    private fun decodeUrlSafely(value: String): String {
+        var result = value
+        repeat(2) {
+            val decoded = runCatching {
+                URLDecoder.decode(result, StandardCharsets.UTF_8.name())
+            }.getOrDefault(result)
+            if (decoded == result) return result
+            result = decoded.trim()
+        }
+        return result
     }
 }

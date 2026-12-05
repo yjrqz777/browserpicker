@@ -12,6 +12,7 @@ object PrefsKeys {
     const val KEY_INTERCEPT_CUSTOM_TABS = "intercept_custom_tabs"
     const val KEY_STRIP_CUSTOM_TABS_EXTRAS = "strip_custom_tabs_extras"
     const val KEY_INTERCEPT_IN_APP_WEBVIEW = "intercept_in_app_webview"
+    const val KEY_PORTAL_BROWSER = "portal_browser"
     const val KEY_CLEAN_TRACKING_PARAMS = "clean_tracking_params"
     const val KEY_HIDDEN_BROWSERS = "hidden_browsers"
     const val KEY_BROWSER_ORDER = "browser_order"
@@ -25,6 +26,27 @@ object PrefsKeys {
     const val DEFAULT_STRIP_CUSTOM_TABS_EXTRAS = true
     const val DEFAULT_INTERCEPT_IN_APP_WEBVIEW = true
     const val DEFAULT_CLEAN_TRACKING_PARAMS = false
+
+    const val PORTAL_ACTION_ASK = ""
+    const val PORTAL_ACTION_BYPASS = "__BYPASS__"
+
+    val PORTAL_PACKAGES: Set<String> = setOf(
+        "com.miui.contentextension",
+        "com.xiaomi.contentextension",
+        "com.xiaomi.aiasst.vision"
+    )
+
+    val SYSTEM_RESOLVER_PACKAGES: Set<String> = setOf(
+        "android",
+        "com.android.intentresolver",
+        "com.miui.resolver",
+        "com.xiaomi.resolver"
+    )
+
+    val SYSTEM_RESOLVER_ACTIVITY_KEYWORDS: List<String> = listOf(
+        "resolveractivity",
+        "chooseractivity"
+    )
 
     const val EXTRA_ORIGINAL_URL = "io.yjrqz777.browserpicker.extra.ORIGINAL_URL"
     const val EXTRA_CALLING_PACKAGE = "io.yjrqz777.browserpicker.extra.CALLING_PACKAGE"

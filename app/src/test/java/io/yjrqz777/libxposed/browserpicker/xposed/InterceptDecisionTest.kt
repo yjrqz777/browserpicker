@@ -229,4 +229,38 @@ class InterceptDecisionTest {
             InterceptDecision.decide(request, defaultConfig.copy(interceptInAppWebView = true))
         )
     }
+
+    @Test
+    fun interceptsSystemResolverDirectly() {
+        val request = InterceptRequest(
+            action = InterceptDecision.ACTION_VIEW,
+            url = "https://github.com/contact",
+            callingPackage = "com.miui.contentextension",
+            targetPackage = "android",
+            isSystemResolver = true
+        )
+        assertEquals(
+            DecisionResult.RedirectToPicker("system_resolver_intercept"),
+            InterceptDecision.decide(request, defaultConfig)
+        )
+    }
+
+    @Test
+    fun appliesPortalDedicatedBrowserSetting() {
+        val request = InterceptRequest(
+            action = InterceptDecision.ACTION_VIEW,
+            url = "https://github.com/contact",
+            callingPackage = "com.miui.contentextension",
+            targetPackage = "android",
+            isSystemResolver = true
+        )
+        assertEquals(
+            DecisionResult.RedirectDirect("mark.via", false, "portal_rule_direct"),
+            InterceptDecision.decide(request, defaultConfig.copy(portalBrowser = "mark.via"))
+        )
+        assertEquals(
+            DecisionResult.Allow("portal_rule_bypass"),
+            InterceptDecision.decide(request, defaultConfig.copy(portalBrowser = PrefsKeys.PORTAL_ACTION_BYPASS))
+        )
+    }
 }

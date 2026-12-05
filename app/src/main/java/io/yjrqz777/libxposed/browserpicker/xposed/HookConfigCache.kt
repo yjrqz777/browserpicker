@@ -11,6 +11,7 @@ data class HookConfigSnapshot(
     val interceptCustomTabs: Boolean = PrefsKeys.DEFAULT_INTERCEPT_CUSTOM_TABS,
     val stripCustomTabsExtras: Boolean = PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS,
     val interceptInAppWebView: Boolean = PrefsKeys.DEFAULT_INTERCEPT_IN_APP_WEBVIEW,
+    val portalBrowser: String = PrefsKeys.PORTAL_ACTION_ASK,
     val cleanTrackingParams: Boolean = PrefsKeys.DEFAULT_CLEAN_TRACKING_PARAMS,
     val knownBrowsers: Set<String> = PrefsKeys.BUILTIN_KNOWN_BROWSERS,
     val appRules: List<AppRule> = emptyList(),
@@ -75,6 +76,10 @@ class HookConfigCache(
                 )
             }.getOrDefault(PrefsKeys.DEFAULT_INTERCEPT_IN_APP_WEBVIEW)
 
+            val portalBrowser = runCatching {
+                prefs.getString(PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
+            }.getOrNull().orEmpty().trim()
+
             val cleanTrackingParams = runCatching {
                 prefs.getBoolean(
                     PrefsKeys.KEY_CLEAN_TRACKING_PARAMS,
@@ -103,6 +108,7 @@ class HookConfigCache(
                 interceptCustomTabs = interceptCustomTabs,
                 stripCustomTabsExtras = stripCustomTabsExtras,
                 interceptInAppWebView = interceptInAppWebView,
+                portalBrowser = portalBrowser,
                 cleanTrackingParams = cleanTrackingParams,
                 knownBrowsers = PrefsKeys.BUILTIN_KNOWN_BROWSERS + syncedBrowsers,
                 appRules = RuleCodec.decodeAppRules(appRulesRaw),

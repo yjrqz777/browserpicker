@@ -47,4 +47,20 @@ class RuleModelsTest {
         val onlyTracking = "https://example.com/post?fbclid=xyz&gclid=abc#top"
         assertEquals("https://example.com/post#top", UrlCleaner.cleanTrackingParams(onlyTracking))
     }
+
+    @Test
+    fun detectsAndUnwrapsRedirectWrapperUrls() {
+        val qqMailBare = "https://wx.mail.qq.com/xmspamcheck/xmsafejump"
+        assertTrue(UrlCleaner.isRedirectWrapperUrl(qqMailBare))
+
+        val qqMailWrapped = "https://wx.mail.qq.com/xmspamcheck/xmsafejump?url=https%3A%2F%2Fgithub.com%2Fsettings%2Fsecurity-log"
+        assertEquals(
+            "https://github.com/settings/security-log",
+            UrlCleaner.unwrapRedirectUrl(qqMailWrapped)
+        )
+
+        val normal = "https://github.com/contact"
+        assertFalse(UrlCleaner.isRedirectWrapperUrl(normal))
+        assertEquals(normal, UrlCleaner.unwrapRedirectUrl(normal))
+    }
 }

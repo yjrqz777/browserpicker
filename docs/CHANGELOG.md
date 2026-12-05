@@ -99,3 +99,18 @@
 - **应用内置 WebView 网页跳转拦截（`SystemServerHook.kt`、`InterceptDecision.kt`、`HookConfigCache.kt`、`PrefsKeys.kt`）**
   - 新增「接管应用内置网页」设置开关（默认开启），在 `system_server` 识别非浏览器 App（如 QQ 邮箱等）拉起内置 WebView Activity 且携带 `http`/`https` 链接（含 `data` 或常见 Extra 键）的跳转，重定向至小悬浮窗供选择浏览器打开。
   - 补充对应单元测试用例至 `InterceptDecisionTest.kt`。
+
+---
+
+## 功能迭代：中转链接解包、跳过系统选择面板与小米传送门专属浏览器
+
+### 变更内容
+- **QQ 邮箱等中转链接识别与解包（`RuleModels.kt`、`SystemServerHook.kt`）**
+  - `UrlCleaner` 新增 `isRedirectWrapperUrl` 与 `unwrapRedirectUrl`，支持自动解包 `wx.mail.qq.com/xmspamcheck/xmsafejump`、`link.zhihu.com`、`weibo.cn/sinaurl` 等常见安全中转页中的真实外链。
+  - `SystemServerHook.extractBestHttpUrl` 改为收集 Intent 中所有 `http`/`https` 候选并优先提取非中转真实目标链接。
+- **跳过系统自带选择面板（`SystemServerHook.kt`、`InterceptDecision.kt`、`PrefsKeys.kt`）**
+  - 识别目标为 `ResolverActivity` / `ChooserActivity` 且携带 `http`/`https` 链接的跳转（`isSystemResolver = true`），直接一步进入本模块悬浮窗或规则直达，不再先弹出系统自带选择框。
+- **小米传送门专属浏览器设置（`PrefsKeys.kt`、`HookConfigCache.kt`、`InterceptDecision.kt`、`MainActivity.kt`、`activity_main.xml`）**
+  - 识别小米传送门及识屏组件（`com.miui.contentextension`、`com.xiaomi.contentextension`、`com.xiaomi.aiasst.vision`）发起的网页跳转，在主界面「核心设置」新增「小米传送门专属浏览器」选项，支持单独设为弹出悬浮窗、直达指定浏览器或不拦截。
+- **单元测试补充（`InterceptDecisionTest.kt`、`RuleModelsTest.kt`）**
+  - 新增系统 Resolver 直接拦截、传送门专属浏览器直达/放行与中转链接解包测试。

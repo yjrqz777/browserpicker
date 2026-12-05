@@ -121,17 +121,18 @@ class SystemServerHook(
         val baseConfig = configCache.snapshot
         val mergedConfig = maybeMergeProbedBrowsers(instance, baseConfig)
 
-        var url = origIntent.dataString
-        var scheme = origIntent.scheme
-        var host = runCatching { origIntent.data?.host }.getOrNull()
+        var url = origIntent.dataString?.let { UrlCleaner.unwrapRedirectUrl(it) }
+        var scheme = url?.let { UrlCleaner.extractScheme(it) } ?: origIntent.scheme
+        var host = url?.let { UrlCleaner.extractHost(it) } ?: runCatching { origIntent.data?.host }.getOrNull()
         var isInAppWebView = false
+        val isSystemResolver = isSystemResolverTarget(targetPackage, targetActivityName)
 
         val isSelfNonBrowser = !callingPackage.isNullOrBlank() &&
             callingPackage == targetPackage &&
             callingPackage !in mergedConfig.knownBrowsers
 
         if (isSelfNonBrowser && mergedConfig.interceptInAppWebView && isInAppWebViewActivity(targetActivityName)) {
-            val webUrl = extractHttpUrl(origIntent, url)
+            val webUrl = extractBestHttpUrl(origIntent, origIntent.dataString)
             if (!webUrl.isNullOrBlank()) {
                 url = webUrl
                 scheme = UrlCleaner.extractScheme(webUrl)
@@ -151,6 +152,7 @@ class SystemServerHook(
             targetPackage = targetPackage,
             isCustomTab = isCustomTab,
             isInAppWebView = isInAppWebView,
+            isSystemResolver = isSystemResolver,
             userId = userId
         )
 
@@ -160,7 +162,7 @@ class SystemServerHook(
                 instance = instance,
                 origIntent = origIntent,
                 effectiveUrl = url.orEmpty(),
-                isInAppWebView = isInAppWebView,
+                rebuildFreshIntent = isInAppWebView || isSystemResolver,
                 userId = userId,
                 cleanTracking = mergedConfig.cleanTrackingParams,
                 decision = decision
@@ -183,7 +185,7 @@ class SystemServerHook(
         instance: Any,
         origIntent: Intent,
         effectiveUrl: String,
-        isInAppWebView: Boolean,
+        rebuildFreshIntent: Boolean,
         userId: Int,
         cleanTracking: Boolean,
         decision: DecisionResult.RedirectDirect
@@ -194,7 +196,7 @@ class SystemServerHook(
             effectiveUrl
         }
 
-        val directIntent = if (isInAppWebView) {
+        val directIntent = if (rebuildFreshIntent) {
             Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl)).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
                 setPackage(decision.targetBrowser)
@@ -277,6 +279,19 @@ class SystemServerHook(
         return applied
     }
 
+    private fun isSystemResolverTarget(targetPackage: String?, activityName: String?): Boolean {
+        if (!targetPackage.isNullOrBlank() && targetPackage in PrefsKeys.SYSTEM_RESOLVER_PACKAGES) {
+            return true
+        }
+        if (!activityName.isNullOrBlank()) {
+            val lower = activityName.lowercase(Locale.ROOT)
+            if (PrefsKeys.SYSTEM_RESOLVER_ACTIVITY_KEYWORDS.any { lower.contains(it) }) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun isInAppWebViewActivity(activityName: String?): Boolean {
         if (activityName.isNullOrBlank()) return false
         val lower = activityName.lowercase(Locale.ROOT)
@@ -285,20 +300,29 @@ class SystemServerHook(
         }
     }
 
-    private fun extractHttpUrl(intent: Intent, dataString: String?): String? {
-        if (isHttpUrl(dataString)) return dataString?.trim()
-        return runCatching {
-            val extras = intent.extras ?: return@runCatching null
+    private fun extractBestHttpUrl(intent: Intent, dataString: String?): String? {
+        val candidates = LinkedHashSet<String>()
+        if (isHttpUrl(dataString)) {
+            candidates.add(UrlCleaner.unwrapRedirectUrl(dataString!!.trim()))
+        }
+        runCatching {
+            val extras = intent.extras ?: return@runCatching
             for (key in PrefsKeys.URL_EXTRA_CANDIDATE_KEYS) {
                 val candidate = extras.getString(key)?.trim()
-                if (isHttpUrl(candidate)) return@runCatching candidate
+                if (isHttpUrl(candidate)) {
+                    candidates.add(UrlCleaner.unwrapRedirectUrl(candidate!!))
+                }
             }
             for (key in extras.keySet()) {
                 val value = runCatching { extras.getString(key) }.getOrNull()?.trim()
-                if (isHttpUrl(value)) return@runCatching value
+                if (isHttpUrl(value)) {
+                    candidates.add(UrlCleaner.unwrapRedirectUrl(value!!))
+                }
             }
-            null
-        }.getOrNull()
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.firstOrNull { !UrlCleaner.isRedirectWrapperUrl(it) }
+            ?: candidates.first()
     }
 
     private fun isHttpUrl(raw: String?): Boolean {

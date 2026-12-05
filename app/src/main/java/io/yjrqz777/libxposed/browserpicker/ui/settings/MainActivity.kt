@@ -195,6 +195,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.rowStripCustomTabs.setOnClickListener { binding.switchStripCustomTabs.toggle() }
         binding.rowInAppWebview.setOnClickListener { binding.switchInAppWebview.toggle() }
         binding.rowCleanTracking.setOnClickListener { binding.switchCleanTracking.toggle() }
+        binding.rowPortalBrowser.setOnClickListener { showPortalBrowserDialog() }
 
         binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
             if (updatingSwitches) return@setOnCheckedChangeListener
@@ -248,6 +249,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
     private fun refreshAllSections() {
         loadSwitchesIntoUi()
         refreshBrowsersSection()
+        refreshPortalBrowserSummary()
         refreshAppRulesSection()
         refreshDomainRulesSection()
         refreshLogsSection()
@@ -560,6 +562,41 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private fun saveBooleanPref(key: String, value: Boolean) {
         ConfigStore.putBoolean(this, key, value)
+    }
+
+    private fun refreshPortalBrowserSummary() {
+        val current = ConfigStore.getString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
+        val summary = when {
+            current.isBlank() -> "当前：弹出选择悬浮窗（默认）"
+            current == PrefsKeys.PORTAL_ACTION_BYPASS -> "当前：不拦截（走系统默认）"
+            else -> {
+                val label = scannedBrowsers.firstOrNull { it.packageName == current }?.label
+                if (label != null) "当前：直达 $label ($current)" else "当前：直达 $current"
+            }
+        }
+        binding.textPortalBrowserValue.text = summary
+    }
+
+    private fun showPortalBrowserDialog() {
+        val labels = mutableListOf("弹出选择悬浮窗（默认）", "不拦截（走系统默认）")
+        val values = mutableListOf(PrefsKeys.PORTAL_ACTION_ASK, PrefsKeys.PORTAL_ACTION_BYPASS)
+        for (browser in scannedBrowsers) {
+            labels.add("直达 ${browser.label} (${browser.packageName})")
+            values.add(browser.packageName)
+        }
+        val current = ConfigStore.getString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
+        val checkedIndex = values.indexOf(current).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("选择小米传送门专属浏览器")
+            .setSingleChoiceItems(labels.toTypedArray(), checkedIndex) { dialog, which ->
+                val selected = values[which]
+                ConfigStore.putString(this, PrefsKeys.KEY_PORTAL_BROWSER, selected)
+                refreshPortalBrowserSummary()
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private fun formatRuleAction(action: RuleAction, targetBrowser: String?): String {
