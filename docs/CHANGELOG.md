@@ -37,3 +37,19 @@
   - 支持展示来源 App、原目标浏览器、Custom Tab 及双开用户（`User 999` 等）标签。
   - 提供一键复制链接、一键清理常见追踪参数、手动编辑链接与勾选「记住此域名」快捷保存域名直达规则。
   - 支持直接通过 `adb shell am start -n io.yjrqz777.libxposed.browserpicker/.ui.picker.PickerActivity -a android.intent.action.VIEW -d "https://example.com"` 独立拉起联调。
+
+---
+
+## 阶段 3：`system_server` 核心拦截 Hook 与单元测试
+
+### 变更内容
+- **纯逻辑拦截判定器（`xposed/InterceptDecision.kt`）**
+  - 完全与 Android Framework 解耦，按序执行：总开关检测、Action 与 `http`/`https` 校验、防死循环（本模块派发、浏览器自跳、白名单来源）、非浏览器目标（App Links）放行、Custom Tabs 独立开关、来源 App 规则与域名通配符规则匹配（精确域名优先于 `*.` 通配符）。
+  - 支持三种决策：`Allow`（原样放行）、`RedirectDirect`（直接改写目标浏览器放行）与 `RedirectToPicker`（重定向至本模块透明弹窗）。
+- **HyperOS 4 系统服务拦截器（`xposed/SystemServerHook.kt`、`xposed/BrowserPickerModule.kt`）**
+  - 按真机实测结果对接 `com.android.server.wm.ActivityStartInterceptor.intercept`，优先 Hook 11 参数重载并具备按参数类型动态探测兼容能力。
+  - 先放行原拦截链（不干扰系统应用锁/有害应用等逻辑），命中规则后通过 `ActivityTaskSupervisor.resolveIntent` / `resolveActivity` 重解析并回写字段。
+  - 针对 Android 11 至 17 包可见性过滤增加 `Process.SYSTEM_UID` 解析兜底，针对 HyperOS 应用双开（`User 999`）增加自动回退主用户（`User 0`）解析兼容，并定时探测本机浏览器补充已知浏览器集合。
+  - 全链路外层强制 `try-catch(Throwable)` 异常兜底，任何异常立刻记录日志并放行，防止 `system_server` 崩溃。
+- **JUnit 4 单元测试（`InterceptDecisionTest.kt`、`RuleModelsTest.kt`）**
+  - 覆盖总开关、普通网页链接、App Links 放行、非 HTTP 协议、防死循环、Custom Tabs 开关、域名通配符优先级、来源 App 规则、规则编解码与追踪参数清理逻辑。

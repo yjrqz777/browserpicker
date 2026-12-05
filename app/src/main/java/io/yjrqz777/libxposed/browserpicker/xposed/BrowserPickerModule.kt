@@ -12,6 +12,7 @@ class BrowserPickerModule : XposedModule() {
     }
 
     private var configCache: HookConfigCache? = null
+    private var systemServerHook: SystemServerHook? = null
 
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
         log(
@@ -25,26 +26,28 @@ class BrowserPickerModule : XposedModule() {
         log(Log.INFO, TAG, "onSystemServerStarting: classLoader=${param.classLoader}")
         runCatching {
             val prefs = getRemotePreferences(PrefsKeys.PREFS_GROUP)
-            configCache = HookConfigCache(prefs) { updated ->
+            val cache = HookConfigCache(prefs) { updated ->
                 log(
                     Log.INFO,
                     TAG,
-                    "Config updated: enabled=${updated.moduleEnabled}, customTabs=${updated.interceptCustomTabs}, browsers=${updated.knownBrowsers.size}"
+                    "Config reloaded: enabled=${updated.moduleEnabled}, customTabs=${updated.interceptCustomTabs}, browsers=${updated.knownBrowsers.size}, appRules=${updated.appRules.size}, domainRules=${updated.domainRules.size}"
                 )
             }
-            val current = configCache?.snapshot
-            log(
-                Log.INFO,
-                TAG,
-                "RemotePreferences ready: enabled=${current?.moduleEnabled}, knownBrowsers=${current?.knownBrowsers?.size}"
-            )
+            configCache = cache
+
+            val hook = SystemServerHook(this, cache)
+            val installed = hook.install(param.classLoader)
+            systemServerHook = if (installed) hook else null
+            log(Log.INFO, TAG, "SystemServerHook installed=$installed")
         }.onFailure { throwable ->
-            log(Log.ERROR, TAG, "Failed to initialize RemotePreferences in system_server", throwable)
+            log(Log.ERROR, TAG, "Failed to initialize BrowserPicker in system_server", throwable)
         }
     }
 
     override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
-        log(Log.INFO, TAG, "onHotReloading: releasing config cache")
+        log(Log.INFO, TAG, "onHotReloading: releasing hooks and config cache")
+        systemServerHook?.uninstall()
+        systemServerHook = null
         configCache?.release()
         configCache = null
         return true
