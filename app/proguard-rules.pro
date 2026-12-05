@@ -22,6 +22,14 @@
     *;
 }
 
+-keep class io.github.yjrqz777.browserpicker.xposed.PendingBypassStore {
+    *;
+}
+
+-keep class io.github.yjrqz777.browserpicker.xposed.SystemServerHook$BypassRecord {
+    *;
+}
+
 -keep class io.github.yjrqz777.browserpicker.data.** {
     *;
 }

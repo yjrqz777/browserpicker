@@ -91,6 +91,34 @@ object BrowserScanner {
         )
     }
 
+    /**
+     * 主页浏览器管理列表排序：已开启的浏览器始终排在前面，已隐藏的自动沉底；
+     * 两组内部均按用户自定义顺序排列，未出现在自定义顺序中的按应用名升序。
+     */
+    fun sortWithHiddenGrouping(
+        browsers: List<BrowserInfo>,
+        hidden: Set<String>,
+        customOrder: List<String>
+    ): List<BrowserInfo> {
+        if (browsers.isEmpty()) return emptyList()
+        val byKey = browsers.associateBy { BrowserSortKey(it.packageName, it.label) }
+        val sortedKeys = sortKeysWithHiddenGrouping(
+            keys = browsers.map { BrowserSortKey(it.packageName, it.label) },
+            hidden = hidden,
+            customOrder = customOrder
+        )
+        return sortedKeys.mapNotNull { byKey[it] }
+    }
+
+    /**
+     * 纯 Kotlin 分组排序实现，供单元测试直接校验。
+     */
+    fun sortKeysWithHiddenGrouping(
+        keys: List<BrowserSortKey>,
+        hidden: Set<String>,
+        customOrder: List<String>
+    ): List<BrowserSortKey> = BrowserOrdering.sortKeysWithHiddenGrouping(keys, hidden, customOrder)
+
     @Suppress("DEPRECATION")
     private fun queryActivitiesCompat(pm: PackageManager, intent: Intent): List<ResolveInfo> {
         return runCatching {

@@ -30,6 +30,8 @@ class SystemServerHook(
 
     private var hookHandle: XposedInterface.HookHandle? = null
 
+    private val bypassStore = PendingBypassStore<BypassRecord>()
+
     private var fIntent: Field? = null
     private var fRInfo: Field? = null
     private var fAInfo: Field? = null
@@ -104,9 +106,11 @@ class SystemServerHook(
 
     private fun handleIntercept(instance: Any): Boolean {
         val origIntent = fIntent?.get(instance) as? Intent ?: return false
+        val callingPackage = fCallingPackage?.get(instance) as? String
+        handleReplayBypassRequest(instance, origIntent, callingPackage)?.let { return it }
+
         val origRInfo = fRInfo?.get(instance) as? ResolveInfo
         val origAInfo = fAInfo?.get(instance) as? ActivityInfo
-        val callingPackage = fCallingPackage?.get(instance) as? String
         val userId = (fUserId?.get(instance) as? Int) ?: 0
 
         val targetPackage = origAInfo?.packageName
@@ -168,20 +172,115 @@ class SystemServerHook(
                 decision = decision
             )
 
-            is DecisionResult.RedirectToPicker -> applyPickerRedirect(
-                instance = instance,
-                origIntent = origIntent,
-                url = url.orEmpty(),
-                callingPackage = callingPackage.orEmpty(),
-                targetPackage = targetPackage.orEmpty(),
-                targetActivityName = targetActivityName.orEmpty(),
-                isCustomTab = isCustomTab,
-                isInAppWebView = isInAppWebView,
-                userId = userId,
-                reason = decision.reason
-            )
+            is DecisionResult.RedirectToPicker -> {
+                val token = bypassStore.put(
+                    BypassRecord(
+                        intent = Intent(origIntent),
+                        rInfo = origRInfo,
+                        aInfo = origAInfo,
+                        callingUid = (fCallingUid?.get(instance) as? Int) ?: 0,
+                        callingPid = (fCallingPid?.get(instance) as? Int) ?: 0,
+                        realCallingUid = (fRealCallingUid?.get(instance) as? Int)
+                            ?: ((fCallingUid?.get(instance) as? Int) ?: 0),
+                        realCallingPid = (fRealCallingPid?.get(instance) as? Int)
+                            ?: ((fCallingPid?.get(instance) as? Int) ?: 0),
+                        resolvedType = fResolvedType?.get(instance) as? String,
+                        startFlags = (fStartFlags?.get(instance) as? Int) ?: 0,
+                        userId = userId,
+                        callingPackage = callingPackage.orEmpty()
+                    )
+                )
+                applyPickerRedirect(
+                    instance = instance,
+                    url = url.orEmpty(),
+                    callingPackage = callingPackage.orEmpty(),
+                    targetPackage = targetPackage.orEmpty(),
+                    targetActivityName = targetActivityName.orEmpty(),
+                    isCustomTab = isCustomTab,
+                    isInAppWebView = isInAppWebView,
+                    userId = userId,
+                    reason = decision.reason,
+                    bypassToken = token
+                )
+            }
         }
     }
+
+    /**
+     * 处理模块界面发起的「按原方式放行」请求：
+     * 在 `system_server` 内取出暂存的原始请求，原位恢复 Intent 与解析结果后直接放行，
+     * 避免由模块进程重放第三方私有 Activity 时触发双开选择框或权限失败。
+     */
+    private fun handleReplayBypassRequest(
+        instance: Any,
+        origIntent: Intent,
+        callingPackage: String?
+    ): Boolean? {
+        if (origIntent.action != PrefsKeys.ACTION_REPLAY_BYPASS) return null
+        if (callingPackage != PrefsKeys.MODULE_PACKAGE) {
+            module.log(
+                Log.WARN,
+                TAG,
+                "Rejected bypass replay from untrusted caller: $callingPackage"
+            )
+            return null
+        }
+
+        val token = origIntent.getStringExtra(PrefsKeys.EXTRA_BYPASS_TOKEN).orEmpty()
+        val record = bypassStore.take(token)
+        if (record == null) {
+            module.log(Log.WARN, TAG, "Bypass token missing or expired: $token")
+            return false
+        }
+        val restored = restoreOriginalStart(instance, record)
+        if (restored) {
+            module.log(
+                Log.INFO,
+                TAG,
+                "Replayed original start via token: caller=${record.callingPackage}, target=${record.aInfo?.packageName}, user=${record.userId}"
+            )
+        } else {
+            module.log(Log.WARN, TAG, "Failed to restore original start for token: $token")
+        }
+        return restored
+    }
+
+    private fun restoreOriginalStart(instance: Any, record: BypassRecord): Boolean {
+        val rInfo = record.rInfo ?: return false
+        val aInfo = record.aInfo ?: return false
+        return runCatching {
+            fIntent?.set(instance, record.intent)
+            fRInfo?.set(instance, rInfo)
+            fAInfo?.set(instance, aInfo)
+            fResolvedType?.set(instance, record.resolvedType)
+            fCallingUid?.set(instance, record.callingUid)
+            fCallingPid?.set(instance, record.callingPid)
+            fRealCallingUid?.set(instance, record.realCallingUid)
+            fRealCallingPid?.set(instance, record.realCallingPid)
+            fUserId?.set(instance, record.userId)
+            if (record.startFlags != 0) {
+                fStartFlags?.set(instance, record.startFlags)
+            }
+            true
+        }.getOrElse { throwable ->
+            module.log(Log.ERROR, TAG, "Failed to restore original intent fields", throwable)
+            false
+        }
+    }
+
+    private data class BypassRecord(
+        val intent: Intent,
+        val rInfo: ResolveInfo?,
+        val aInfo: ActivityInfo?,
+        val callingUid: Int,
+        val callingPid: Int,
+        val realCallingUid: Int,
+        val realCallingPid: Int,
+        val resolvedType: String?,
+        val startFlags: Int,
+        val userId: Int,
+        val callingPackage: String
+    )
 
     private fun applyDirectRedirect(
         instance: Any,
@@ -240,7 +339,6 @@ class SystemServerHook(
 
     private fun applyPickerRedirect(
         instance: Any,
-        origIntent: Intent,
         url: String,
         callingPackage: String,
         targetPackage: String,
@@ -248,7 +346,8 @@ class SystemServerHook(
         isCustomTab: Boolean,
         isInAppWebView: Boolean,
         userId: Int,
-        reason: String
+        reason: String,
+        bypassToken: String
     ): Boolean {
         val pickerIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             component = ComponentName(PrefsKeys.MODULE_PACKAGE, PrefsKeys.PICKER_ACTIVITY_CLASS)
@@ -260,9 +359,7 @@ class SystemServerHook(
             putExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, isInAppWebView)
             putExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, userId)
             putExtra(PrefsKeys.EXTRA_DECISION_REASON, reason)
-            runCatching {
-                putExtra(PrefsKeys.EXTRA_ORIGINAL_INTENT, Intent(origIntent))
-            }
+            putExtra(PrefsKeys.EXTRA_BYPASS_TOKEN, bypassToken)
         }
 
         val applied = rewriteAndResolve(

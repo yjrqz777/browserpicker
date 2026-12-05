@@ -135,3 +135,25 @@
 - `app/proguard-rules.pro` 与 `app/src/main/resources/META-INF/xposed/java_init.list`：同步更新保留规则与 Xposed 入口类路径。
 - `app/src/main/java` 与 `app/src/test/java`：全部源码与测试目录迁移至 `io/github/yjrqz777/browserpicker`，同步更新包声明、导包及 `PrefsKeys` 中的模块包名与 `PickerActivity` 类名常量。
 - `docs/PLAN.md`：同步更新目标包名引用。
+
+---
+
+## V2-1：原位放行机制、浏览器分组排序与日志扩容
+
+### 变更内容
+- **`system_server` 一次性令牌原位回放（`xposed/PendingBypassStore.kt`、`xposed/SystemServerHook.kt`）**
+  - 新增纯 Kotlin 的 `PendingBypassStore`：最大 16 条、单条 60 秒有效期、取出即删除的一次性令牌存储。
+  - 拦截跳转时在 `system_server` 内存中暂存完整原始请求（原 `Intent`、`ResolveInfo`、`ActivityInfo`、调用者 UID/PID、`resolvedType`、`startFlags`、`userId`），仅向界面传递令牌。
+  - 新增 `ACTION_REPLAY_BYPASS` 处理：仅接受本模块调用者，取出令牌后在系统进程内原位回写 `mIntent` / `mRInfo` / `mAInfo` / `mUserId` 等字段并直接放行，彻底绕开由模块进程重放微信私有内置网页时触发的双开选择框与权限失败。
+  - 移除跨进程打包原始 `Intent` 的 `EXTRA_ORIGINAL_INTENT`，避免第三方自定义 `Parcelable` 反序列化异常。
+- **悬浮窗放行按钮升级（`ui/picker/PickerActivity.kt`、`data/PrefsKeys.kt`）**
+  - 「按原方式放行」改走令牌回放；无令牌或回放失败时保留「原组件 -> 原目标包名 -> 系统默认」本地降级链。
+  - 双开场景按钮文案明确标注「· 双开」，并在令牌失效时给出可读提示。
+- **主页浏览器分组排序（`data/BrowserOrdering.kt`、`data/BrowserScanner.kt`、`data/BrowserInfo.kt`）**
+  - 新增 `BrowserSortKey` 与纯 Kotlin 的 `BrowserOrdering`：已开启浏览器始终在前、已隐藏自动沉底，组内保留自定义顺序与名称兜底排序。
+  - 提供 `flattenOrderWithHiddenGrouping` 与 `promoteToEnabledGroupEnd`，为界面开关联动与顺序写回提供基础能力。
+- **拦截日志扩容（`data/InterceptLogStore.kt`）**
+  - 日志保留上限由 20 条提升至 50 条。
+- **单元测试与混淆规则**
+  - 新增 `PendingBypassStoreTest.kt`（一次性消费、过期、容量淘汰、清空）与 `BrowserOrderTest.kt`（分组、组内顺序、兜底排序、顺序提升）。
+  - `proguard-rules.pro` 补充保留 `PendingBypassStore` 与 `SystemServerHook$BypassRecord`。

@@ -15,7 +15,7 @@ data class InterceptLogEntry(
 
 object InterceptLogStore {
     private const val KEY_ENTRIES = "entries"
-    private const val MAX_ENTRIES = 20
+    private const val MAX_ENTRIES = 50
     private const val FIELD_SEP = "\t"
     private const val LINE_SEP = "\n"
 

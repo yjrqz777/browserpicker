@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -38,7 +37,7 @@ class PickerActivity : Activity() {
     private var callingPackageName: String = ""
     private var originalTargetPackage: String = ""
     private var originalTargetActivity: String = ""
-    private var originalIntent: Intent? = null
+    private var bypassToken: String = ""
     private var isCustomTab: Boolean = false
     private var isInAppWebView: Boolean = false
     private var sourceUserId: Int = 0
@@ -46,6 +45,12 @@ class PickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (intent?.action == PrefsKeys.ACTION_REPLAY_BYPASS) {
+            Toast.makeText(this, "放行请求已失效，请重新点击链接", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
 
         val incomingUrl = extractIncomingUrl(intent)
         if (incomingUrl.isNullOrBlank()) {
@@ -57,7 +62,7 @@ class PickerActivity : Activity() {
         callingPackageName = intent.getStringExtra(PrefsKeys.EXTRA_CALLING_PACKAGE).orEmpty()
         originalTargetPackage = intent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE).orEmpty()
         originalTargetActivity = intent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_ACTIVITY).orEmpty()
-        originalIntent = extractOriginalIntent(intent)
+        bypassToken = intent.getStringExtra(PrefsKeys.EXTRA_BYPASS_TOKEN).orEmpty()
         isCustomTab = intent.getBooleanExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, false)
         isInAppWebView = intent.getBooleanExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, false)
         sourceUserId = intent.getIntExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, 0)
@@ -164,6 +169,7 @@ class PickerActivity : Activity() {
 
         val targetHint = when {
             originalTargetPackage.isBlank() || originalTargetPackage in PrefsKeys.SYSTEM_RESOLVER_PACKAGES -> "系统默认"
+            sourceUserId != 0 -> "${resolveAppLabel(originalTargetPackage)} · 双开"
             else -> resolveAppLabel(originalTargetPackage)
         }
         binding.btnBypassOriginal.text = "放行（按原方式：$targetHint）"
@@ -321,7 +327,8 @@ class PickerActivity : Activity() {
             }
         }
 
-        val launched = launchOriginalWay()
+        val replayed = replayViaSystemServer()
+        val launched = replayed || launchLocalFallback()
         InterceptLogStore.append(
             this,
             InterceptLogEntry(
@@ -332,23 +339,43 @@ class PickerActivity : Activity() {
                 url = currentUrl,
                 isCustomTab = isCustomTab,
                 sourceUserId = sourceUserId,
-                note = if (launched) "user_bypass" else "bypass_failed"
+                note = when {
+                    replayed -> "user_bypass_replay"
+                    launched -> "user_bypass_local"
+                    else -> "bypass_failed"
+                }
             )
         )
         finish()
     }
 
-    private fun launchOriginalWay(): Boolean {
-        val orig = originalIntent
-        if (orig != null) {
-            val replay = Intent(orig).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (runCatching { startActivity(replay) }.isSuccess) {
-                return true
-            }
+    /**
+     * 把一次性令牌回传给 `system_server`，由系统进程原位恢复原始跳转。
+     * 这是唯一能正确处理「微信多开」「第三方私有内置网页」的放行路径。
+     */
+    private fun replayViaSystemServer(): Boolean {
+        if (bypassToken.isBlank()) return false
+        val replayIntent = Intent(PrefsKeys.ACTION_REPLAY_BYPASS).apply {
+            setClass(this@PickerActivity, PickerActivity::class.java)
+            putExtra(PrefsKeys.EXTRA_BYPASS_TOKEN, bypassToken)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         }
+        val result = runCatching { startActivity(replayIntent) }
+        if (result.isFailure) {
+            Toast.makeText(
+                this,
+                "回放原始跳转失败: ${result.exceptionOrNull()?.message ?: "未知错误"}",
+                Toast.LENGTH_SHORT
+            ).show()
+            return false
+        }
+        return true
+    }
 
+    /**
+     * 无令牌或回放不可用时的本地降级放行（原组件 -> 原包名 -> 系统默认）。
+     */
+    private fun launchLocalFallback(): Boolean {
         val uri = Uri.parse(currentUrl)
         if (originalTargetPackage.isNotBlank() &&
             originalTargetPackage !in PrefsKeys.SYSTEM_RESOLVER_PACKAGES &&
@@ -390,18 +417,6 @@ class PickerActivity : Activity() {
             return false
         }
         return true
-    }
-
-    @Suppress("DEPRECATION")
-    private fun extractOriginalIntent(intent: Intent?): Intent? {
-        if (intent == null) return null
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(PrefsKeys.EXTRA_ORIGINAL_INTENT, Intent::class.java)
-            } else {
-                intent.getParcelableExtra(PrefsKeys.EXTRA_ORIGINAL_INTENT)
-            }
-        }.getOrNull()
     }
 
     private fun saveDomainRule(

@@ -48,11 +48,13 @@ object PrefsKeys {
         "chooseractivity"
     )
 
+    const val ACTION_REPLAY_BYPASS = "io.github.yjrqz777.browserpicker.action.REPLAY_BYPASS"
+
     const val EXTRA_ORIGINAL_URL = "io.yjrqz777.browserpicker.extra.ORIGINAL_URL"
     const val EXTRA_CALLING_PACKAGE = "io.yjrqz777.browserpicker.extra.CALLING_PACKAGE"
     const val EXTRA_ORIGINAL_TARGET_PACKAGE = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_PACKAGE"
     const val EXTRA_ORIGINAL_TARGET_ACTIVITY = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_ACTIVITY"
-    const val EXTRA_ORIGINAL_INTENT = "io.yjrqz777.browserpicker.extra.ORIGINAL_INTENT"
+    const val EXTRA_BYPASS_TOKEN = "io.yjrqz777.browserpicker.extra.BYPASS_TOKEN"
     const val EXTRA_IS_CUSTOM_TAB = "io.yjrqz777.browserpicker.extra.IS_CUSTOM_TAB"
     const val EXTRA_IS_IN_APP_WEBVIEW = "io.yjrqz777.browserpicker.extra.IS_IN_APP_WEBVIEW"
     const val EXTRA_SOURCE_USER_ID = "io.yjrqz777.browserpicker.extra.SOURCE_USER_ID"
