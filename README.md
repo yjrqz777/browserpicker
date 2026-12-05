@@ -21,6 +21,7 @@
 
 ## 目录
 
+- [效果展示](#效果展示)
 - [功能特性](#功能特性)
 - [界面说明](#界面说明)
 - [运行环境](#运行环境)
@@ -32,6 +33,33 @@
 - [已知限制](#已知限制)
 - [文档](#文档)
 - [许可证](#许可证)
+
+---
+
+## 效果展示
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/img/效果图.jpg" width="250" alt="点开链接弹出浏览器选择悬浮窗" /><br />
+      <sub>点开链接弹出轻量选择悬浮窗</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/img/本页面的两个悬浮窗可以拦截.png" width="250" alt="系统打开链接菜单同样被接管" /><br />
+      <sub>系统的「打开链接」菜单同样被接管</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/img/主页设置.jpg" width="250" alt="主页设置" /><br />
+      <sub>主页：模块状态、核心开关、浏览器与规则管理</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/img/传送门设置.jpg" width="250" alt="传送门设置" /><br />
+      <sub>传送门：独立策略与带图标的直达浏览器</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -169,6 +197,7 @@ app/src/main/
 | [docs/PLAN_V2.md](docs/PLAN_V2.md) | V2 迭代方案（三栏导航、传送门页、自动排序、放行机制） |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 按阶段记录的全部变更 |
 | [docs/browserpicker.svg](docs/browserpicker.svg) | 应用图标设计源文件 |
+| [docs/img](docs/img) | 界面与效果截图素材 |
 
 ## 许可证
 
