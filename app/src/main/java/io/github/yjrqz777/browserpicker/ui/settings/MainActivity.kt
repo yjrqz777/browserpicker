@@ -16,6 +16,7 @@ import android.view.WindowInsets
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
@@ -25,6 +26,7 @@ import io.github.yjrqz777.browserpicker.App
 import io.github.yjrqz777.browserpicker.R
 import io.github.yjrqz777.browserpicker.data.AppRule
 import io.github.yjrqz777.browserpicker.data.BrowserInfo
+import io.github.yjrqz777.browserpicker.data.BrowserOrdering
 import io.github.yjrqz777.browserpicker.data.BrowserScanner
 import io.github.yjrqz777.browserpicker.data.ConfigStore
 import io.github.yjrqz777.browserpicker.data.DomainRule
@@ -35,6 +37,7 @@ import io.github.yjrqz777.browserpicker.data.RuleCodec
 import io.github.yjrqz777.browserpicker.databinding.ActivityMainBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemLogBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemManageBrowserBinding
+import io.github.yjrqz777.browserpicker.databinding.ItemPortalBrowserBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemRuleBinding
 import io.github.yjrqz777.browserpicker.ui.picker.PickerActivity
 import java.text.SimpleDateFormat
@@ -44,10 +47,13 @@ import java.util.Locale
 @SuppressLint("SetTextI18n")
 class MainActivity : Activity(), App.ServiceStateListener {
 
+    private enum class Tab { HOME, PORTAL, LOGS }
+
     private var xposedService: XposedService? = null
     private lateinit var binding: ActivityMainBinding
     private var updatingSwitches = false
     private var scannedBrowsers: List<BrowserInfo> = emptyList()
+    private var currentTab = Tab.HOME
 
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
@@ -85,6 +91,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.statusBadge.text = "连接中"
         bindListeners()
         refreshAllSections()
+        selectTab(Tab.HOME)
     }
 
     override fun onStart() {
@@ -94,8 +101,14 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     override fun onResume() {
         super.onResume()
-        refreshDomainRulesSection()
-        refreshLogsSection()
+        when (currentTab) {
+            Tab.HOME -> {
+                refreshDomainRulesSection()
+                refreshBrowsersSection()
+            }
+            Tab.PORTAL -> refreshPortalPage()
+            Tab.LOGS -> refreshLogsSection()
+        }
     }
 
     override fun onStop() {
@@ -113,42 +126,47 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     @Suppress("DEPRECATION")
     private fun setupWindowInsets() {
-        val baseStart = binding.contentContainer.paddingStart
-        val baseTop = binding.contentContainer.paddingTop
-        val baseEnd = binding.contentContainer.paddingEnd
-        val baseBottom = binding.contentContainer.paddingBottom
+        val topBarStart = binding.topBar.paddingStart
+        val topBarTop = binding.topBar.paddingTop
+        val topBarEnd = binding.topBar.paddingEnd
+        val topBarBottom = binding.topBar.paddingBottom
 
-        binding.rootScroll.setOnApplyWindowInsetsListener { _, insets ->
-            val topInset: Int
-            val bottomInset: Int
+        binding.rootContainer.setOnApplyWindowInsetsListener { _, insets ->
             val leftInset: Int
+            val topInset: Int
             val rightInset: Int
+            val bottomInset: Int
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val bars = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                 )
-                topInset = bars.top
-                bottomInset = bars.bottom
                 leftInset = bars.left
+                topInset = bars.top
                 rightInset = bars.right
+                bottomInset = bars.bottom
             } else {
-                topInset = insets.systemWindowInsetTop
-                bottomInset = insets.systemWindowInsetBottom
                 leftInset = insets.systemWindowInsetLeft
+                topInset = insets.systemWindowInsetTop
                 rightInset = insets.systemWindowInsetRight
+                bottomInset = insets.systemWindowInsetBottom
             }
-            binding.contentContainer.setPaddingRelative(
-                baseStart + leftInset,
-                baseTop + topInset,
-                baseEnd + rightInset,
-                baseBottom + bottomInset
+            binding.topBar.setPaddingRelative(
+                topBarStart + leftInset,
+                topBarTop + topInset,
+                topBarEnd + rightInset,
+                topBarBottom
             )
+            binding.bottomNav.setPaddingRelative(leftInset, 0, rightInset, bottomInset)
             insets
         }
-        binding.rootScroll.requestApplyInsets()
+        binding.rootContainer.requestApplyInsets()
     }
 
     private fun bindListeners() {
+        binding.navHome.setOnClickListener { selectTab(Tab.HOME) }
+        binding.navPortal.setOnClickListener { selectTab(Tab.PORTAL) }
+        binding.navLogs.setOnClickListener { selectTab(Tab.LOGS) }
+
         binding.btnRequestScope.setOnClickListener {
             val service = xposedService
             if (service == null) {
@@ -195,7 +213,6 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.rowStripCustomTabs.setOnClickListener { binding.switchStripCustomTabs.toggle() }
         binding.rowInAppWebview.setOnClickListener { binding.switchInAppWebview.toggle() }
         binding.rowCleanTracking.setOnClickListener { binding.switchCleanTracking.toggle() }
-        binding.rowPortalBrowser.setOnClickListener { showPortalBrowserDialog() }
 
         binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
             if (updatingSwitches) return@setOnCheckedChangeListener
@@ -227,18 +244,19 @@ class MainActivity : Activity(), App.ServiceStateListener {
             Toast.makeText(this, "已刷新浏览器列表 (${scannedBrowsers.size})", Toast.LENGTH_SHORT).show()
         }
 
-        binding.btnAddAppRule.setOnClickListener {
-            showAddRuleDialog(isDomain = false)
+        binding.btnAddAppRule.setOnClickListener { showAddRuleDialog(isDomain = false) }
+        binding.btnAddDomainRule.setOnClickListener { showAddRuleDialog(isDomain = true) }
+
+        binding.portalModeAskRow.setOnClickListener {
+            ConfigStore.putString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
+            refreshPortalPage()
+        }
+        binding.portalModeBypassRow.setOnClickListener {
+            ConfigStore.putString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_BYPASS)
+            refreshPortalPage()
         }
 
-        binding.btnAddDomainRule.setOnClickListener {
-            showAddRuleDialog(isDomain = true)
-        }
-
-        binding.btnRefreshLogs.setOnClickListener {
-            refreshLogsSection()
-        }
-
+        binding.btnRefreshLogs.setOnClickListener { refreshLogsSection() }
         binding.btnClearLogs.setOnClickListener {
             InterceptLogStore.clear(this)
             refreshLogsSection()
@@ -246,13 +264,65 @@ class MainActivity : Activity(), App.ServiceStateListener {
         }
     }
 
+    private fun selectTab(tab: Tab) {
+        currentTab = tab
+        binding.pageHomeScroll.visibility = if (tab == Tab.HOME) View.VISIBLE else View.GONE
+        binding.pagePortalScroll.visibility = if (tab == Tab.PORTAL) View.VISIBLE else View.GONE
+        binding.pageLogsScroll.visibility = if (tab == Tab.LOGS) View.VISIBLE else View.GONE
+
+        val accent = getColor(R.color.accent_primary)
+        val secondary = getColor(R.color.text_secondary)
+        applyNavState(binding.navHome, binding.navHomeIcon, binding.navHomeLabel, tab == Tab.HOME, accent, secondary)
+        applyNavState(binding.navPortal, binding.navPortalIcon, binding.navPortalLabel, tab == Tab.PORTAL, accent, secondary)
+        applyNavState(binding.navLogs, binding.navLogsIcon, binding.navLogsLabel, tab == Tab.LOGS, accent, secondary)
+
+        binding.topSubtitle.text = when (tab) {
+            Tab.HOME -> "网页链接拦截与浏览器选择器"
+            Tab.PORTAL -> "小米传送门专属浏览器策略"
+            Tab.LOGS -> "最近拦截记录，最多保留 50 条"
+        }
+
+        when (tab) {
+            Tab.HOME -> {
+                refreshBrowsersSection()
+                refreshAppRulesSection()
+                refreshDomainRulesSection()
+            }
+            Tab.PORTAL -> {
+                ensureBrowsersLoaded()
+                refreshPortalPage()
+            }
+            Tab.LOGS -> refreshLogsSection()
+        }
+    }
+
+    private fun applyNavState(
+        container: View,
+        icon: ImageView,
+        label: TextView,
+        selected: Boolean,
+        accentColor: Int,
+        secondaryColor: Int
+    ) {
+        container.setBackgroundResource(if (selected) R.drawable.bg_nav_pill else 0)
+        icon.setColorFilter(if (selected) accentColor else secondaryColor)
+        label.setTextColor(if (selected) accentColor else secondaryColor)
+        label.alpha = if (selected) 1f else 0.85f
+    }
+
     private fun refreshAllSections() {
         loadSwitchesIntoUi()
         refreshBrowsersSection()
-        refreshPortalBrowserSummary()
         refreshAppRulesSection()
         refreshDomainRulesSection()
+        refreshPortalPage()
         refreshLogsSection()
+    }
+
+    private fun ensureBrowsersLoaded() {
+        if (scannedBrowsers.isEmpty()) {
+            scannedBrowsers = BrowserScanner.syncKnownBrowsers(this)
+        }
     }
 
     private fun refreshServiceStatus(service: XposedService?) {
@@ -333,12 +403,19 @@ class MainActivity : Activity(), App.ServiceStateListener {
         updatingSwitches = false
     }
 
+    // ---------------- 主页：浏览器管理 ----------------
+
     private fun refreshBrowsersSection() {
         scannedBrowsers = BrowserScanner.syncKnownBrowsers(this)
-        val hidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS).toMutableSet()
+        val hidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS)
+        val order = RuleCodec.decodeOrder(ConfigStore.getString(this, PrefsKeys.KEY_BROWSER_ORDER, ""))
+        val grouped = BrowserScanner.sortWithHiddenGrouping(scannedBrowsers, hidden, order)
+        val enabled = grouped.filter { it.packageName !in hidden }
+        val disabled = grouped.filter { it.packageName in hidden }
 
-        val visibleCount = scannedBrowsers.count { it.packageName !in hidden }
-        binding.browserCountBadge.text = "共 ${scannedBrowsers.size} 个，悬浮窗已开启 $visibleCount 个（开关控制是否显示）"
+        binding.browserCountBadge.text =
+            "共 ${scannedBrowsers.size} 个 · 悬浮窗已开启 ${enabled.size} 个"
+
         binding.browserManageContainer.removeAllViews()
         if (scannedBrowsers.isEmpty()) {
             binding.browserManageContainer.addView(createEmptyHint("未扫描到已安装浏览器"))
@@ -346,56 +423,139 @@ class MainActivity : Activity(), App.ServiceStateListener {
         }
 
         val inflater = LayoutInflater.from(this)
-        scannedBrowsers.forEachIndexed { index, browser ->
-            if (index > 0) {
-                binding.browserManageContainer.addView(createDivider())
-            }
-            val item = ItemManageBrowserBinding.inflate(inflater, binding.browserManageContainer, false)
-            item.manageBrowserLabel.text = browser.label
-            item.manageBrowserPkg.text = browser.packageName
-            if (browser.icon != null) {
-                item.manageBrowserIcon.setImageDrawable(browser.icon)
-            } else {
-                item.manageBrowserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
-            }
-
-            item.btnMoveUp.isEnabled = index > 0
-            item.btnMoveUp.alpha = if (index > 0) 1f else 0.35f
-            item.btnMoveDown.isEnabled = index < scannedBrowsers.lastIndex
-            item.btnMoveDown.alpha = if (index < scannedBrowsers.lastIndex) 1f else 0.35f
-            item.btnMoveUp.setOnClickListener {
-                moveBrowser(index, index - 1)
-            }
-            item.btnMoveDown.setOnClickListener {
-                moveBrowser(index, index + 1)
-            }
-
-            item.switchVisible.setOnCheckedChangeListener(null)
-            item.switchVisible.isChecked = browser.packageName !in hidden
-            item.switchVisible.setOnCheckedChangeListener { _, isVisible ->
-                val latestHidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS).toMutableSet()
-                if (isVisible) {
-                    latestHidden.remove(browser.packageName)
-                } else {
-                    latestHidden.add(browser.packageName)
+        binding.browserManageContainer.addView(createSectionHeader("显示在悬浮窗 · ${enabled.size} 个"))
+        if (enabled.isEmpty()) {
+            binding.browserManageContainer.addView(createEmptyHint("全部浏览器均已关闭，悬浮窗将没有可选项"))
+        } else {
+            enabled.forEachIndexed { index, browser ->
+                if (index > 0) {
+                    binding.browserManageContainer.addView(createDivider())
                 }
-                ConfigStore.putStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS, latestHidden)
-                val nowVisible = scannedBrowsers.count { it.packageName !in latestHidden }
-                binding.browserCountBadge.text = "共 ${scannedBrowsers.size} 个，悬浮窗已开启 $nowVisible 个（开关控制是否显示）"
+                binding.browserManageContainer.addView(
+                    createBrowserRow(
+                        inflater = inflater,
+                        browser = browser,
+                        hidden = hidden,
+                        position = index,
+                        groupSize = enabled.size,
+                        orderable = true
+                    )
+                )
             }
+        }
 
-            binding.browserManageContainer.addView(item.root)
+        if (disabled.isNotEmpty()) {
+            binding.browserManageContainer.addView(createSectionHeader("已隐藏 · ${disabled.size} 个"))
+            disabled.forEachIndexed { index, browser ->
+                if (index > 0) {
+                    binding.browserManageContainer.addView(createDivider())
+                }
+                binding.browserManageContainer.addView(
+                    createBrowserRow(
+                        inflater = inflater,
+                        browser = browser,
+                        hidden = hidden,
+                        position = index,
+                        groupSize = disabled.size,
+                        orderable = false
+                    )
+                )
+            }
         }
     }
 
-    private fun moveBrowser(fromIndex: Int, toIndex: Int) {
-        if (fromIndex !in scannedBrowsers.indices || toIndex !in scannedBrowsers.indices) return
-        val mutable = scannedBrowsers.map { it.packageName }.toMutableList()
-        val moved = mutable.removeAt(fromIndex)
-        mutable.add(toIndex, moved)
-        ConfigStore.putString(this, PrefsKeys.KEY_BROWSER_ORDER, RuleCodec.encodeOrder(mutable))
+    private fun createBrowserRow(
+        inflater: LayoutInflater,
+        browser: BrowserInfo,
+        hidden: Set<String>,
+        position: Int,
+        groupSize: Int,
+        orderable: Boolean
+    ): View {
+        val item = ItemManageBrowserBinding.inflate(inflater, binding.browserManageContainer, false)
+        item.manageBrowserLabel.text = browser.label
+        item.manageBrowserPkg.text = browser.packageName
+        if (browser.icon != null) {
+            item.manageBrowserIcon.setImageDrawable(browser.icon)
+        } else {
+            item.manageBrowserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+        }
+
+        val canMoveUp = orderable && position > 0
+        val canMoveDown = orderable && position < groupSize - 1
+        item.btnMoveUp.isEnabled = canMoveUp
+        item.btnMoveUp.alpha = if (canMoveUp) 1f else 0.25f
+        item.btnMoveDown.isEnabled = canMoveDown
+        item.btnMoveDown.alpha = if (canMoveDown) 1f else 0.25f
+
+        if (orderable) {
+            item.btnMoveUp.setOnClickListener { moveEnabledBrowser(position, position - 1) }
+            item.btnMoveDown.setOnClickListener { moveEnabledBrowser(position, position + 1) }
+        } else {
+            item.btnMoveUp.setOnClickListener(null)
+            item.btnMoveDown.setOnClickListener(null)
+        }
+
+        item.switchVisible.setOnCheckedChangeListener(null)
+        item.switchVisible.isChecked = browser.packageName !in hidden
+        item.switchVisible.setOnCheckedChangeListener { _, isVisible ->
+            onBrowserVisibilityChanged(browser, isVisible)
+        }
+        return item.root
+    }
+
+    private fun onBrowserVisibilityChanged(browser: BrowserInfo, visible: Boolean) {
+        val latestHidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS).toMutableSet()
+        if (visible) {
+            latestHidden.remove(browser.packageName)
+            ConfigStore.putStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS, latestHidden)
+            val base = buildOrderBase()
+            val promoted = BrowserOrdering.promoteToEnabledGroupEnd(
+                packageNames = base,
+                targetPackage = browser.packageName,
+                hidden = latestHidden
+            )
+            ConfigStore.putString(this, PrefsKeys.KEY_BROWSER_ORDER, RuleCodec.encodeOrder(promoted))
+        } else {
+            latestHidden.add(browser.packageName)
+            ConfigStore.putStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS, latestHidden)
+        }
         refreshBrowsersSection()
     }
+
+    private fun moveEnabledBrowser(fromIndex: Int, toIndex: Int) {
+        val hidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS)
+        val order = RuleCodec.decodeOrder(ConfigStore.getString(this, PrefsKeys.KEY_BROWSER_ORDER, ""))
+        val enabled = BrowserScanner
+            .sortWithHiddenGrouping(scannedBrowsers, hidden, order)
+            .filter { it.packageName !in hidden }
+        if (fromIndex !in enabled.indices || toIndex !in enabled.indices) return
+
+        val base = buildOrderBase().toMutableList()
+        val fromPkg = enabled[fromIndex].packageName
+        val toPkg = enabled[toIndex].packageName
+        val i1 = base.indexOf(fromPkg)
+        val i2 = base.indexOf(toPkg)
+        if (i1 < 0 || i2 < 0) return
+        val temp = base[i1]
+        base[i1] = base[i2]
+        base[i2] = temp
+
+        ConfigStore.putString(this, PrefsKeys.KEY_BROWSER_ORDER, RuleCodec.encodeOrder(base))
+        refreshBrowsersSection()
+    }
+
+    private fun buildOrderBase(): List<String> {
+        val stored = RuleCodec.decodeOrder(ConfigStore.getString(this, PrefsKeys.KEY_BROWSER_ORDER, ""))
+        val allPackages = scannedBrowsers.map { it.packageName }
+        val base = stored.filter { it in allPackages }.toMutableList()
+        for (pkg in allPackages) {
+            if (pkg !in base) base.add(pkg)
+        }
+        return base
+    }
+
+    // ---------------- 主页：规则列表 ----------------
 
     private fun refreshAppRulesSection() {
         val rules = RuleCodec.decodeAppRules(ConfigStore.getString(this, PrefsKeys.KEY_APP_RULES, ""))
@@ -445,8 +605,82 @@ class MainActivity : Activity(), App.ServiceStateListener {
         }
     }
 
+    // ---------------- 传送门页面 ----------------
+
+    private fun refreshPortalPage() {
+        ensureBrowsersLoaded()
+        val current = ConfigStore.getString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
+        val askSelected = current.isBlank()
+        val bypassSelected = current == PrefsKeys.PORTAL_ACTION_BYPASS
+
+        binding.portalModeAskMark.text = if (askSelected) "✓" else ""
+        binding.portalModeBypassMark.text = if (bypassSelected) "✓" else ""
+
+        val browserLabel = scannedBrowsers.firstOrNull { it.packageName == current }?.label
+        when {
+            askSelected -> {
+                binding.portalSummaryTitle.text = "弹出选择悬浮窗"
+                binding.portalSummaryDetail.text =
+                    "长按内容或点击「打开链接」时，跳过系统自带选择面板，直接弹出本模块的浏览器选择悬浮窗。"
+            }
+            bypassSelected -> {
+                binding.portalSummaryTitle.text = "不拦截（走系统默认）"
+                binding.portalSummaryDetail.text =
+                    "传送门发出的链接将被原样放行，交由系统默认浏览器或系统自带选择面板处理。"
+            }
+            else -> {
+                binding.portalSummaryTitle.text = "直达 ${browserLabel ?: current}"
+                binding.portalSummaryDetail.text =
+                    "传送门发出的链接将直接使用该浏览器打开，不再弹出选择悬浮窗。"
+            }
+        }
+
+        binding.portalPackagesDetail.text = PrefsKeys.PORTAL_PACKAGES
+            .sorted()
+            .joinToString("\n")
+
+        val hidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS)
+        val order = RuleCodec.decodeOrder(ConfigStore.getString(this, PrefsKeys.KEY_BROWSER_ORDER, ""))
+        val grouped = BrowserScanner.sortWithHiddenGrouping(scannedBrowsers, hidden, order)
+
+        binding.portalBrowserContainer.removeAllViews()
+        if (grouped.isEmpty()) {
+            binding.portalBrowserContainer.addView(createEmptyHint("未扫描到已安装浏览器"))
+            return
+        }
+
+        val inflater = LayoutInflater.from(this)
+        grouped.forEachIndexed { index, browser ->
+            if (index > 0) {
+                binding.portalBrowserContainer.addView(createDivider())
+            }
+            val item = ItemPortalBrowserBinding.inflate(inflater, binding.portalBrowserContainer, false)
+            item.portalBrowserLabel.text = browser.label
+            item.portalBrowserPkg.text = browser.packageName
+            if (browser.icon != null) {
+                item.portalBrowserIcon.setImageDrawable(browser.icon)
+            } else {
+                item.portalBrowserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+            }
+
+            val selected = current == browser.packageName
+            item.portalBrowserMark.text = if (selected) "✓" else ""
+            item.portalBrowserLabel.setTextColor(
+                getColor(if (selected) R.color.accent_primary else R.color.text_primary)
+            )
+            item.root.setOnClickListener {
+                ConfigStore.putString(this, PrefsKeys.KEY_PORTAL_BROWSER, browser.packageName)
+                refreshPortalPage()
+            }
+            binding.portalBrowserContainer.addView(item.root)
+        }
+    }
+
+    // ---------------- 日志页面 ----------------
+
     private fun refreshLogsSection() {
         val logs = InterceptLogStore.list(this)
+        binding.logCountBadge.text = "共 ${logs.size} 条 · 点击单条可复制链接"
         binding.logsContainer.removeAllViews()
         if (logs.isEmpty()) {
             binding.logsContainer.addView(createEmptyHint("暂无拦截记录"))
@@ -476,6 +710,8 @@ class MainActivity : Activity(), App.ServiceStateListener {
             binding.logsContainer.addView(item.root)
         }
     }
+
+    // ---------------- 规则弹窗与工具方法 ----------------
 
     private fun showAddRuleDialog(isDomain: Boolean) {
         val container = LinearLayout(this).apply {
@@ -542,18 +778,30 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
                 if (isDomain) {
                     val normalized = DomainRule.normalizeDomainPattern(rawKey)
-                    val existing = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, ""))
+                    val existing = RuleCodec.decodeDomainRules(
+                        ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, "")
+                    )
                         .filterNot { it.pattern.equals(normalized, ignoreCase = true) }
                         .toMutableList()
                     existing.add(0, DomainRule(normalized, selectedAction, targetBrowser))
-                    ConfigStore.putString(this, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing))
+                    ConfigStore.putString(
+                        this,
+                        PrefsKeys.KEY_DOMAIN_RULES,
+                        RuleCodec.encodeDomainRules(existing)
+                    )
                     refreshDomainRulesSection()
                 } else {
-                    val existing = RuleCodec.decodeAppRules(ConfigStore.getString(this, PrefsKeys.KEY_APP_RULES, ""))
+                    val existing = RuleCodec.decodeAppRules(
+                        ConfigStore.getString(this, PrefsKeys.KEY_APP_RULES, "")
+                    )
                         .filterNot { it.callerPackage == rawKey }
                         .toMutableList()
                     existing.add(0, AppRule(rawKey, selectedAction, targetBrowser))
-                    ConfigStore.putString(this, PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(existing))
+                    ConfigStore.putString(
+                        this,
+                        PrefsKeys.KEY_APP_RULES,
+                        RuleCodec.encodeAppRules(existing)
+                    )
                     refreshAppRulesSection()
                 }
             }
@@ -562,41 +810,6 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private fun saveBooleanPref(key: String, value: Boolean) {
         ConfigStore.putBoolean(this, key, value)
-    }
-
-    private fun refreshPortalBrowserSummary() {
-        val current = ConfigStore.getString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
-        val summary = when {
-            current.isBlank() -> "当前：弹出选择悬浮窗（默认）"
-            current == PrefsKeys.PORTAL_ACTION_BYPASS -> "当前：不拦截（走系统默认）"
-            else -> {
-                val label = scannedBrowsers.firstOrNull { it.packageName == current }?.label
-                if (label != null) "当前：直达 $label ($current)" else "当前：直达 $current"
-            }
-        }
-        binding.textPortalBrowserValue.text = summary
-    }
-
-    private fun showPortalBrowserDialog() {
-        val labels = mutableListOf("弹出选择悬浮窗（默认）", "不拦截（走系统默认）")
-        val values = mutableListOf(PrefsKeys.PORTAL_ACTION_ASK, PrefsKeys.PORTAL_ACTION_BYPASS)
-        for (browser in scannedBrowsers) {
-            labels.add("直达 ${browser.label} (${browser.packageName})")
-            values.add(browser.packageName)
-        }
-        val current = ConfigStore.getString(this, PrefsKeys.KEY_PORTAL_BROWSER, PrefsKeys.PORTAL_ACTION_ASK)
-        val checkedIndex = values.indexOf(current).coerceAtLeast(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("选择小米传送门专属浏览器")
-            .setSingleChoiceItems(labels.toTypedArray(), checkedIndex) { dialog, which ->
-                val selected = values[which]
-                ConfigStore.putString(this, PrefsKeys.KEY_PORTAL_BROWSER, selected)
-                refreshPortalBrowserSummary()
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
     }
 
     private fun formatRuleAction(action: RuleAction, targetBrowser: String?): String {
@@ -616,12 +829,22 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private fun createDivider(): View {
         return View(this).apply {
-            val heightPx = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            val heightPx = resources.displayMetrics.density.toInt().coerceAtLeast(1)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 heightPx
             )
             setBackgroundColor(getColor(R.color.divider))
+        }
+    }
+
+    private fun createSectionHeader(text: String): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            val padV = (6 * resources.displayMetrics.density).toInt()
+            setPadding(0, padV, 0, padV / 2)
         }
     }
 

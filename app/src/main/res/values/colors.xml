@@ -18,4 +18,5 @@
     <color name="btn_danger_text">#DC2626</color>
     <color name="ripple_light">#22000000</color>
     <color name="ripple_on_accent">#33FFFFFF</color>
+    <color name="nav_selected_bg">#E7EEFC</color>
 </resources>
