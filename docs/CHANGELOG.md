@@ -53,3 +53,19 @@
   - 全链路外层强制 `try-catch(Throwable)` 异常兜底，任何异常立刻记录日志并放行，防止 `system_server` 崩溃。
 - **JUnit 4 单元测试（`InterceptDecisionTest.kt`、`RuleModelsTest.kt`）**
   - 覆盖总开关、普通网页链接、App Links 放行、非 HTTP 协议、防死循环、Custom Tabs 开关、域名通配符优先级、来源 App 规则、规则编解码与追踪参数清理逻辑。
+
+---
+
+## 阶段 4：进阶功能界面、Release 混淆保护与计划同步
+
+### 变更内容
+- **模块主界面完善（`ui/settings/MainActivity.kt`、`activity_main.xml`、`item_manage_browser.xml`、`item_rule.xml`、`item_log.xml`）**
+  - 状态卡片新增「预览选择弹窗」按钮，可直接拉起 `PickerActivity` 本地预览。
+  - 核心开关新增 Custom Tabs 接管开关（默认关闭以防与同类模块冲突）、直达规则自动剥离 Custom Tabs 参数开关与自动清理常见追踪参数开关。
+  - 新增「已安装浏览器管理」模块：支持实时刷新扫描、同步 `known_browsers`、上移/下移排序与单个浏览器显示/隐藏开关。
+  - 新增「来源 App 规则」与「域名规则」可视化增删管理，支持 `DIRECT` / `ASK` / `BYPASS` 三种动作。
+  - 新增「最近拦截日志」查看器（最多 20 条，点击可复制链接，支持刷新与清空）。
+- **Release 混淆规则加固（`app/proguard-rules.pro`）**
+  - 显式 `-keep` 保护 `BrowserPickerModule`、`SystemServerHook`、`HookConfigCache`、`HookConfigSnapshot` 与 `data` 包下的规则模型类。
+- **开发计划状态同步（`docs/PLAN.md`）**
+  - 标记 V1.0 至 V1.2 代码实现完成项，保留真机装机与实机验证清单为待验证状态。

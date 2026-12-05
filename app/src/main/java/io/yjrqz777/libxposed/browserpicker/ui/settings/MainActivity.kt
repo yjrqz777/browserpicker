@@ -2,20 +2,51 @@ package io.yjrqz777.libxposed.browserpicker.ui.settings
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import io.github.libxposed.service.XposedService
 import io.yjrqz777.libxposed.browserpicker.App
 import io.yjrqz777.libxposed.browserpicker.R
+import io.yjrqz777.libxposed.browserpicker.data.AppRule
+import io.yjrqz777.libxposed.browserpicker.data.BrowserInfo
+import io.yjrqz777.libxposed.browserpicker.data.BrowserScanner
+import io.yjrqz777.libxposed.browserpicker.data.DomainRule
+import io.yjrqz777.libxposed.browserpicker.data.InterceptLogStore
 import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
+import io.yjrqz777.libxposed.browserpicker.data.RuleAction
+import io.yjrqz777.libxposed.browserpicker.data.RuleCodec
 import io.yjrqz777.libxposed.browserpicker.databinding.ActivityMainBinding
+import io.yjrqz777.libxposed.browserpicker.databinding.ItemLogBinding
+import io.yjrqz777.libxposed.browserpicker.databinding.ItemManageBrowserBinding
+import io.yjrqz777.libxposed.browserpicker.databinding.ItemRuleBinding
+import io.yjrqz777.libxposed.browserpicker.ui.picker.PickerActivity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @SuppressLint("SetTextI18n")
 class MainActivity : Activity(), App.ServiceStateListener {
 
     private var xposedService: XposedService? = null
     private lateinit var binding: ActivityMainBinding
-    private var updatingSwitch = false
+    private var updatingSwitches = false
+    private var scannedBrowsers: List<BrowserInfo> = emptyList()
+
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
     private val scopeCallback = object : XposedService.OnScopeEventListener {
         override fun onScopeRequestApproved(approved: List<String>) {
@@ -47,13 +78,35 @@ class MainActivity : Activity(), App.ServiceStateListener {
         setContentView(binding.root)
 
         binding.statusTitle.text = getString(R.string.status_loading)
-        binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
-            if (updatingSwitch) return@setOnCheckedChangeListener
-            App.getConfigPreferences(this)
-                .edit()
-                .putBoolean(PrefsKeys.KEY_MODULE_ENABLED, isChecked)
-                .apply()
+        bindListeners()
+        refreshAllSections()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        App.addServiceStateListener(this, true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshDomainRulesSection()
+        refreshLogsSection()
+    }
+
+    override fun onStop() {
+        App.removeServiceStateListener(this)
+        super.onStop()
+    }
+
+    override fun onServiceStateChanged(service: XposedService?) {
+        xposedService = service
+        runOnUiThread {
+            refreshServiceStatus(service)
+            refreshAllSections()
         }
+    }
+
+    private fun bindListeners() {
         binding.btnRequestScope.setOnClickListener {
             val service = xposedService
             if (service == null) {
@@ -62,6 +115,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
                 service.requestScope(listOf("system"), scopeCallback)
             }
         }
+
         binding.btnHotReload.setOnClickListener {
             val service = xposedService ?: return@setOnClickListener
             if (service.apiVersion < 102) return@setOnClickListener
@@ -82,25 +136,68 @@ class MainActivity : Activity(), App.ServiceStateListener {
                 }
             }
         }
-        loadPrefsIntoUi()
-    }
 
-    override fun onStart() {
-        super.onStart()
-        App.addServiceStateListener(this, true)
-    }
-
-    override fun onStop() {
-        App.removeServiceStateListener(this)
-        super.onStop()
-    }
-
-    override fun onServiceStateChanged(service: XposedService?) {
-        xposedService = service
-        runOnUiThread {
-            refreshServiceStatus(service)
-            loadPrefsIntoUi()
+        binding.btnPreviewPicker.setOnClickListener {
+            val previewIntent = Intent(this, PickerActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse("https://example.com/article?utm_source=preview&id=42")
+                putExtra(PrefsKeys.EXTRA_CALLING_PACKAGE, packageName)
+                putExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE, "com.android.chrome")
+                putExtra(PrefsKeys.EXTRA_DECISION_REASON, "local_preview")
+            }
+            startActivity(previewIntent)
         }
+
+        binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitches) return@setOnCheckedChangeListener
+            saveBooleanPref(PrefsKeys.KEY_MODULE_ENABLED, isChecked)
+        }
+
+        binding.switchCustomTabs.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitches) return@setOnCheckedChangeListener
+            saveBooleanPref(PrefsKeys.KEY_INTERCEPT_CUSTOM_TABS, isChecked)
+        }
+
+        binding.switchStripCustomTabs.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitches) return@setOnCheckedChangeListener
+            saveBooleanPref(PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS, isChecked)
+        }
+
+        binding.switchCleanTracking.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitches) return@setOnCheckedChangeListener
+            saveBooleanPref(PrefsKeys.KEY_CLEAN_TRACKING_PARAMS, isChecked)
+        }
+
+        binding.btnRescanBrowsers.setOnClickListener {
+            refreshBrowsersSection()
+            Toast.makeText(this, "已刷新浏览器列表 (${scannedBrowsers.size})", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnAddAppRule.setOnClickListener {
+            showAddRuleDialog(isDomain = false)
+        }
+
+        binding.btnAddDomainRule.setOnClickListener {
+            showAddRuleDialog(isDomain = true)
+        }
+
+        binding.btnRefreshLogs.setOnClickListener {
+            refreshLogsSection()
+        }
+
+        binding.btnClearLogs.setOnClickListener {
+            InterceptLogStore.clear(this)
+            refreshLogsSection()
+            Toast.makeText(this, "已清空拦截日志", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun refreshAllSections() {
+        loadSwitchesIntoUi()
+        refreshBrowsersSection()
+        refreshAppRulesSection()
+        refreshDomainRulesSection()
+        refreshLogsSection()
     }
 
     private fun refreshServiceStatus(service: XposedService?) {
@@ -127,13 +224,274 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.btnHotReload.isEnabled = service.apiVersion >= 102
     }
 
-    private fun loadPrefsIntoUi() {
+    private fun loadSwitchesIntoUi() {
         val prefs = App.getConfigPreferences(this)
-        updatingSwitch = true
+        updatingSwitches = true
         binding.switchModuleEnabled.isChecked = prefs.getBoolean(
             PrefsKeys.KEY_MODULE_ENABLED,
             PrefsKeys.DEFAULT_MODULE_ENABLED
         )
-        updatingSwitch = false
+        binding.switchCustomTabs.isChecked = prefs.getBoolean(
+            PrefsKeys.KEY_INTERCEPT_CUSTOM_TABS,
+            PrefsKeys.DEFAULT_INTERCEPT_CUSTOM_TABS
+        )
+        binding.switchStripCustomTabs.isChecked = prefs.getBoolean(
+            PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
+            PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS
+        )
+        binding.switchCleanTracking.isChecked = prefs.getBoolean(
+            PrefsKeys.KEY_CLEAN_TRACKING_PARAMS,
+            PrefsKeys.DEFAULT_CLEAN_TRACKING_PARAMS
+        )
+        updatingSwitches = false
+    }
+
+    private fun refreshBrowsersSection() {
+        val prefs = App.getConfigPreferences(this)
+        scannedBrowsers = BrowserScanner.syncKnownBrowsers(this)
+        val hidden = prefs.getStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, emptySet()).orEmpty().toMutableSet()
+
+        binding.browserManageContainer.removeAllViews()
+        if (scannedBrowsers.isEmpty()) {
+            binding.browserManageContainer.addView(createEmptyHint("未扫描到已安装浏览器"))
+            return
+        }
+
+        val inflater = LayoutInflater.from(this)
+        scannedBrowsers.forEachIndexed { index, browser ->
+            val item = ItemManageBrowserBinding.inflate(inflater, binding.browserManageContainer, false)
+            item.manageBrowserLabel.text = browser.label
+            item.manageBrowserPkg.text = browser.packageName
+            if (browser.icon != null) {
+                item.manageBrowserIcon.setImageDrawable(browser.icon)
+            } else {
+                item.manageBrowserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+            }
+
+            item.btnMoveUp.isEnabled = index > 0
+            item.btnMoveDown.isEnabled = index < scannedBrowsers.lastIndex
+            item.btnMoveUp.setOnClickListener {
+                moveBrowser(index, index - 1)
+            }
+            item.btnMoveDown.setOnClickListener {
+                moveBrowser(index, index + 1)
+            }
+
+            item.switchVisible.setOnCheckedChangeListener(null)
+            item.switchVisible.isChecked = browser.packageName !in hidden
+            item.switchVisible.setOnCheckedChangeListener { _, isVisible ->
+                val latestHidden = App.getConfigPreferences(this)
+                    .getStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, emptySet())
+                    .orEmpty()
+                    .toMutableSet()
+                if (isVisible) {
+                    latestHidden.remove(browser.packageName)
+                } else {
+                    latestHidden.add(browser.packageName)
+                }
+                App.getConfigPreferences(this)
+                    .edit()
+                    .putStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, latestHidden)
+                    .apply()
+            }
+
+            binding.browserManageContainer.addView(item.root)
+        }
+    }
+
+    private fun moveBrowser(fromIndex: Int, toIndex: Int) {
+        if (fromIndex !in scannedBrowsers.indices || toIndex !in scannedBrowsers.indices) return
+        val mutable = scannedBrowsers.map { it.packageName }.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        App.getConfigPreferences(this)
+            .edit()
+            .putString(PrefsKeys.KEY_BROWSER_ORDER, RuleCodec.encodeOrder(mutable))
+            .apply()
+        refreshBrowsersSection()
+    }
+
+    private fun refreshAppRulesSection() {
+        val prefs = App.getConfigPreferences(this)
+        val rules = RuleCodec.decodeAppRules(prefs.getString(PrefsKeys.KEY_APP_RULES, ""))
+        binding.appRulesContainer.removeAllViews()
+        if (rules.isEmpty()) {
+            binding.appRulesContainer.addView(createEmptyHint("暂无来源 App 规则"))
+            return
+        }
+        val inflater = LayoutInflater.from(this)
+        for (rule in rules) {
+            val item = ItemRuleBinding.inflate(inflater, binding.appRulesContainer, false)
+            item.ruleTitle.text = rule.callerPackage
+            item.ruleDetail.text = formatRuleAction(rule.action, rule.targetBrowser)
+            item.btnDeleteRule.setOnClickListener {
+                val updated = rules.filterNot { it.callerPackage == rule.callerPackage }
+                prefs.edit().putString(PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(updated)).apply()
+                refreshAppRulesSection()
+            }
+            binding.appRulesContainer.addView(item.root)
+        }
+    }
+
+    private fun refreshDomainRulesSection() {
+        val prefs = App.getConfigPreferences(this)
+        val rules = RuleCodec.decodeDomainRules(prefs.getString(PrefsKeys.KEY_DOMAIN_RULES, ""))
+        binding.domainRulesContainer.removeAllViews()
+        if (rules.isEmpty()) {
+            binding.domainRulesContainer.addView(createEmptyHint("暂无域名规则"))
+            return
+        }
+        val inflater = LayoutInflater.from(this)
+        for (rule in rules) {
+            val item = ItemRuleBinding.inflate(inflater, binding.domainRulesContainer, false)
+            item.ruleTitle.text = rule.pattern
+            item.ruleDetail.text = formatRuleAction(rule.action, rule.targetBrowser)
+            item.btnDeleteRule.setOnClickListener {
+                val updated = rules.filterNot { it.pattern.equals(rule.pattern, ignoreCase = true) }
+                prefs.edit().putString(PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(updated)).apply()
+                refreshDomainRulesSection()
+            }
+            binding.domainRulesContainer.addView(item.root)
+        }
+    }
+
+    private fun refreshLogsSection() {
+        val logs = InterceptLogStore.list(this)
+        binding.logsContainer.removeAllViews()
+        if (logs.isEmpty()) {
+            binding.logsContainer.addView(createEmptyHint("暂无拦截记录"))
+            return
+        }
+        val inflater = LayoutInflater.from(this)
+        for (entry in logs) {
+            val item = ItemLogBinding.inflate(inflater, binding.logsContainer, false)
+            val timeStr = timeFormat.format(Date(entry.timestampMs))
+            item.logHeader.text = "$timeStr · ${entry.callingPackage} -> ${entry.selectedBrowser}"
+            item.logUrl.text = entry.url
+            val extraTags = buildList {
+                add("原目标: ${entry.originalTargetPackage}")
+                if (entry.isCustomTab) add("Custom Tab")
+                if (entry.sourceUserId != 0) add("User ${entry.sourceUserId}")
+                if (entry.note.isNotEmpty()) add(entry.note)
+            }
+            item.logMeta.text = extraTags.joinToString(" · ")
+            item.root.setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("url", entry.url))
+                Toast.makeText(this, "已复制该条日志链接", Toast.LENGTH_SHORT).show()
+            }
+            binding.logsContainer.addView(item.root)
+        }
+    }
+
+    private fun showAddRuleDialog(isDomain: Boolean) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+
+        val input = EditText(this).apply {
+            hint = if (isDomain) "域名或通配符，例如 *.github.com" else "来源 App 包名，例如 com.tencent.mm"
+        }
+        container.addView(input)
+
+        val actionLabels = listOf("指定浏览器直达", "始终弹出选择面板", "直接放行（不拦截）")
+        val actionValues = listOf(RuleAction.DIRECT, RuleAction.ASK, RuleAction.BYPASS)
+        val actionSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, actionLabels)
+        }
+        container.addView(actionSpinner)
+
+        val browserLabels = scannedBrowsers.map { "${it.label} (${it.packageName})" }
+        val browserPackages = scannedBrowsers.map { it.packageName }
+        val browserSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                browserLabels.ifEmpty { listOf("无可用浏览器") }
+            )
+        }
+        container.addView(browserSpinner)
+
+        actionSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                browserSpinner.visibility = if (actionValues[position] == RuleAction.DIRECT) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(if (isDomain) "添加域名规则" else "添加来源 App 规则")
+            .setView(container)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_confirm) { _, _ ->
+                val rawKey = input.text?.toString()?.trim().orEmpty()
+                if (rawKey.isEmpty()) {
+                    Toast.makeText(this, "请输入规则匹配内容", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val selectedAction = actionValues[actionSpinner.selectedItemPosition]
+                val targetBrowser = if (selectedAction == RuleAction.DIRECT) {
+                    browserPackages.getOrNull(browserSpinner.selectedItemPosition)
+                } else {
+                    null
+                }
+                if (selectedAction == RuleAction.DIRECT && targetBrowser.isNullOrEmpty()) {
+                    Toast.makeText(this, "未找到可选浏览器", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+
+                val prefs = App.getConfigPreferences(this)
+                if (isDomain) {
+                    val normalized = DomainRule.normalizeDomainPattern(rawKey)
+                    val existing = RuleCodec.decodeDomainRules(prefs.getString(PrefsKeys.KEY_DOMAIN_RULES, ""))
+                        .filterNot { it.pattern.equals(normalized, ignoreCase = true) }
+                        .toMutableList()
+                    existing.add(0, DomainRule(normalized, selectedAction, targetBrowser))
+                    prefs.edit().putString(PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing)).apply()
+                    refreshDomainRulesSection()
+                } else {
+                    val existing = RuleCodec.decodeAppRules(prefs.getString(PrefsKeys.KEY_APP_RULES, ""))
+                        .filterNot { it.callerPackage == rawKey }
+                        .toMutableList()
+                    existing.add(0, AppRule(rawKey, selectedAction, targetBrowser))
+                    prefs.edit().putString(PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(existing)).apply()
+                    refreshAppRulesSection()
+                }
+            }
+            .show()
+    }
+
+    private fun saveBooleanPref(key: String, value: Boolean) {
+        App.getConfigPreferences(this).edit().putBoolean(key, value).apply()
+    }
+
+    private fun formatRuleAction(action: RuleAction, targetBrowser: String?): String {
+        return when (action) {
+            RuleAction.ASK -> "动作: 始终询问"
+            RuleAction.BYPASS -> "动作: 直接放行（不拦截）"
+            RuleAction.DIRECT -> {
+                val label = scannedBrowsers.firstOrNull { it.packageName == targetBrowser }?.label
+                if (label != null) {
+                    "动作: 直达 $label ($targetBrowser)"
+                } else {
+                    "动作: 直达 ${targetBrowser.orEmpty()}"
+                }
+            }
+        }
+    }
+
+    private fun createEmptyHint(text: String): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setPadding(0, 6, 0, 6)
+        }
     }
 }
