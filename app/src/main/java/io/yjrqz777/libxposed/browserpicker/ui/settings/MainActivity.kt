@@ -8,9 +8,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowInsets
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -77,7 +79,9 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        setupWindowInsets()
         binding.statusTitle.text = getString(R.string.status_loading)
+        binding.statusBadge.text = "连接中"
         bindListeners()
         refreshAllSections()
     }
@@ -104,6 +108,43 @@ class MainActivity : Activity(), App.ServiceStateListener {
             refreshServiceStatus(service)
             refreshAllSections()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setupWindowInsets() {
+        val baseStart = binding.contentContainer.paddingStart
+        val baseTop = binding.contentContainer.paddingTop
+        val baseEnd = binding.contentContainer.paddingEnd
+        val baseBottom = binding.contentContainer.paddingBottom
+
+        binding.rootScroll.setOnApplyWindowInsetsListener { _, insets ->
+            val topInset: Int
+            val bottomInset: Int
+            val leftInset: Int
+            val rightInset: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                topInset = bars.top
+                bottomInset = bars.bottom
+                leftInset = bars.left
+                rightInset = bars.right
+            } else {
+                topInset = insets.systemWindowInsetTop
+                bottomInset = insets.systemWindowInsetBottom
+                leftInset = insets.systemWindowInsetLeft
+                rightInset = insets.systemWindowInsetRight
+            }
+            binding.contentContainer.setPaddingRelative(
+                baseStart + leftInset,
+                baseTop + topInset,
+                baseEnd + rightInset,
+                baseBottom + bottomInset
+            )
+            insets
+        }
+        binding.rootScroll.requestApplyInsets()
     }
 
     private fun bindListeners() {
@@ -147,6 +188,11 @@ class MainActivity : Activity(), App.ServiceStateListener {
             }
             startActivity(previewIntent)
         }
+
+        binding.rowModuleEnabled.setOnClickListener { binding.switchModuleEnabled.toggle() }
+        binding.rowCustomTabs.setOnClickListener { binding.switchCustomTabs.toggle() }
+        binding.rowStripCustomTabs.setOnClickListener { binding.switchStripCustomTabs.toggle() }
+        binding.rowCleanTracking.setOnClickListener { binding.switchCleanTracking.toggle() }
 
         binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
             if (updatingSwitches) return@setOnCheckedChangeListener
@@ -202,26 +248,50 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private fun refreshServiceStatus(service: XposedService?) {
         if (service == null) {
-            binding.statusTitle.text = getString(R.string.status_inactive)
-            binding.statusDetail.text = "RemotePreferences 未连接，当前修改仅保存在本地配置"
+            binding.statusCard.setBackgroundResource(R.drawable.bg_status_inactive)
+            binding.statusTitle.setTextColor(getColor(R.color.status_inactive_accent))
+            binding.statusTitle.text = "模块未激活"
+            binding.statusBadge.setBackgroundResource(R.drawable.bg_badge_inactive)
+            binding.statusBadge.setTextColor(getColor(R.color.status_inactive_accent))
+            binding.statusBadge.text = "未连接"
+            binding.statusDetail.text = "请在 LSPosed 中启用本模块并勾选系统框架，当前修改仅保存于本地配置"
             binding.btnHotReload.isEnabled = false
+            binding.btnHotReload.alpha = 0.45f
             return
         }
+
         val scopeList = service.scope
         val hasSystemScope = scopeList.contains("system") || scopeList.contains("android")
-        binding.statusTitle.text = getString(R.string.status_active)
+        if (hasSystemScope) {
+            binding.statusCard.setBackgroundResource(R.drawable.bg_status_active)
+            binding.statusTitle.setTextColor(getColor(R.color.status_active_accent))
+            binding.statusTitle.text = getString(R.string.status_active)
+            binding.statusBadge.setBackgroundResource(R.drawable.bg_badge_active)
+            binding.statusBadge.setTextColor(getColor(R.color.status_active_accent))
+            binding.statusBadge.text = "system 已就绪"
+        } else {
+            binding.statusCard.setBackgroundResource(R.drawable.bg_status_inactive)
+            binding.statusTitle.setTextColor(getColor(R.color.status_inactive_accent))
+            binding.statusTitle.text = "已激活 · 待授权作用域"
+            binding.statusBadge.setBackgroundResource(R.drawable.bg_badge_inactive)
+            binding.statusBadge.setTextColor(getColor(R.color.status_inactive_accent))
+            binding.statusBadge.text = "缺少 system"
+        }
+
         val targetsText = if (service.apiVersion >= 102) {
             service.runningTargets.joinToString(", ") { it.processName }.ifEmpty { "无" }
         } else {
             "API < 102"
         }
         binding.statusDetail.text = buildString {
-            appendLine("框架: ${service.frameworkName} ${service.frameworkVersion} (API ${service.apiVersion})")
-            appendLine("作用域: ${scopeList.ifEmpty { listOf("未勾选") }.joinToString(", ")}")
-            appendLine("系统框架状态: ${if (hasSystemScope) "已覆盖 system" else "缺少 system 作用域"}")
-            append("目标进程: $targetsText")
+            appendLine("框架：${service.frameworkName} ${service.frameworkVersion}（API ${service.apiVersion}）")
+            appendLine("作用域：${scopeList.ifEmpty { listOf("未勾选") }.joinToString(", ")}")
+            append("目标进程：$targetsText")
         }
-        binding.btnHotReload.isEnabled = service.apiVersion >= 102
+
+        val canHotReload = service.apiVersion >= 102
+        binding.btnHotReload.isEnabled = canHotReload
+        binding.btnHotReload.alpha = if (canHotReload) 1f else 0.45f
     }
 
     private fun loadSwitchesIntoUi() {
@@ -251,6 +321,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
         scannedBrowsers = BrowserScanner.syncKnownBrowsers(this)
         val hidden = prefs.getStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, emptySet()).orEmpty().toMutableSet()
 
+        binding.browserCountBadge.text = "已检测到 ${scannedBrowsers.size} 个浏览器，支持排序与隐藏"
         binding.browserManageContainer.removeAllViews()
         if (scannedBrowsers.isEmpty()) {
             binding.browserManageContainer.addView(createEmptyHint("未扫描到已安装浏览器"))
@@ -259,6 +330,9 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
         val inflater = LayoutInflater.from(this)
         scannedBrowsers.forEachIndexed { index, browser ->
+            if (index > 0) {
+                binding.browserManageContainer.addView(createDivider())
+            }
             val item = ItemManageBrowserBinding.inflate(inflater, binding.browserManageContainer, false)
             item.manageBrowserLabel.text = browser.label
             item.manageBrowserPkg.text = browser.packageName
@@ -269,7 +343,9 @@ class MainActivity : Activity(), App.ServiceStateListener {
             }
 
             item.btnMoveUp.isEnabled = index > 0
+            item.btnMoveUp.alpha = if (index > 0) 1f else 0.35f
             item.btnMoveDown.isEnabled = index < scannedBrowsers.lastIndex
+            item.btnMoveDown.alpha = if (index < scannedBrowsers.lastIndex) 1f else 0.35f
             item.btnMoveUp.setOnClickListener {
                 moveBrowser(index, index - 1)
             }
@@ -320,7 +396,10 @@ class MainActivity : Activity(), App.ServiceStateListener {
             return
         }
         val inflater = LayoutInflater.from(this)
-        for (rule in rules) {
+        rules.forEachIndexed { index, rule ->
+            if (index > 0) {
+                binding.appRulesContainer.addView(createDivider())
+            }
             val item = ItemRuleBinding.inflate(inflater, binding.appRulesContainer, false)
             item.ruleTitle.text = rule.callerPackage
             item.ruleDetail.text = formatRuleAction(rule.action, rule.targetBrowser)
@@ -342,7 +421,10 @@ class MainActivity : Activity(), App.ServiceStateListener {
             return
         }
         val inflater = LayoutInflater.from(this)
-        for (rule in rules) {
+        rules.forEachIndexed { index, rule ->
+            if (index > 0) {
+                binding.domainRulesContainer.addView(createDivider())
+            }
             val item = ItemRuleBinding.inflate(inflater, binding.domainRulesContainer, false)
             item.ruleTitle.text = rule.pattern
             item.ruleDetail.text = formatRuleAction(rule.action, rule.targetBrowser)
@@ -363,7 +445,10 @@ class MainActivity : Activity(), App.ServiceStateListener {
             return
         }
         val inflater = LayoutInflater.from(this)
-        for (entry in logs) {
+        logs.forEachIndexed { index, entry ->
+            if (index > 0) {
+                binding.logsContainer.addView(createDivider())
+            }
             val item = ItemLogBinding.inflate(inflater, binding.logsContainer, false)
             val timeStr = timeFormat.format(Date(entry.timestampMs))
             item.logHeader.text = "$timeStr · ${entry.callingPackage} -> ${entry.selectedBrowser}"
@@ -487,11 +572,24 @@ class MainActivity : Activity(), App.ServiceStateListener {
         }
     }
 
+    private fun createDivider(): View {
+        return View(this).apply {
+            val heightPx = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                heightPx
+            )
+            setBackgroundColor(getColor(R.color.divider))
+        }
+    }
+
     private fun createEmptyHint(text: String): TextView {
         return TextView(this).apply {
             this.text = text
-            textSize = 12f
-            setPadding(0, 6, 0, 6)
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            val padV = (8 * resources.displayMetrics.density).toInt()
+            setPadding(0, padV, 0, padV)
         }
     }
 }

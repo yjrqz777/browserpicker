@@ -69,3 +69,18 @@
   - 显式 `-keep` 保护 `BrowserPickerModule`、`SystemServerHook`、`HookConfigCache`、`HookConfigSnapshot` 与 `data` 包下的规则模型类。
 - **开发计划状态同步（`docs/PLAN.md`）**
   - 标记 V1.0 至 V1.2 代码实现完成项，保留真机装机与实机验证清单为待验证状态。
+
+---
+
+## UI 优化：主界面视觉与 Android 17 Edge-to-Edge 安全区适配
+
+### 变更内容
+- **修复顶部状态栏遮挡（Edge-to-Edge 适配）**
+  - `styles.xml` 与 `values-v29/styles.xml`：`Theme.BrowserPicker` 切换为无默认 ActionBar 样式，彻底避免系统标题栏与状态卡片重叠。
+  - `MainActivity.kt`：为根滚动容器接入 `WindowInsets` 监听（兼容 API 26 至 37），自动避让顶部状态栏/挖孔区与底部手势导航栏。
+- **建立日夜间自适应色彩与卡片体系**
+  - 新增 `values/colors.xml` 与 `values-night/colors.xml`，规范页面底色、卡片底色、分割线、主次文字及强调色。
+  - 新增 `bg_status_active.xml`、`bg_status_inactive.xml`、`bg_badge_active.xml`、`bg_badge_inactive.xml`、`bg_btn_primary.xml`、`bg_btn_secondary.xml`、`bg_icon_btn.xml`，统一圆角卡片、状态强调色与按压波纹反馈。
+- **重构主界面排版与交互细节**
+  - `activity_main.xml`：新增大标题 Header；状态卡片按激活/未激活态自动切换柔和绿或琥珀色并展示胶囊徽标；核心开关升级为「主标题 + 副标题 + Switch」双行设置项并支持点击整行切换；各卡片列表项之间补充细分割线。
+  - `item_manage_browser.xml`、`item_rule.xml`、`item_log.xml`：优化图标尺寸、文字层级对比度、紧凑圆角排序按钮（`↑`/`↓`）与红色删除操作样式。

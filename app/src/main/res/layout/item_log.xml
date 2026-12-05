@@ -5,13 +5,14 @@
     android:layout_height="wrap_content"
     android:background="?android:attr/selectableItemBackground"
     android:orientation="vertical"
-    android:paddingTop="6dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <TextView
         android:id="@+id/log_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:textColor="@color/text_primary"
         android:textSize="13sp"
         android:textStyle="bold"
         tools:text="13:20:01 · com.tencent.mm -> mark.via" />
@@ -20,8 +21,10 @@
         android:id="@+id/log_url"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:maxLines="2"
+        android:textColor="@color/text_primary"
         android:textSize="12sp"
         tools:text="https://example.com/article" />
 
@@ -29,6 +32,8 @@
         android:id="@+id/log_meta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:textColor="@color/text_secondary"
         android:textSize="11sp"
         tools:text="原目标: com.android.chrome · User 0 · default_browser_intercept" />
 </LinearLayout>

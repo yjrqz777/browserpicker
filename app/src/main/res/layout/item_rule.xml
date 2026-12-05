@@ -5,12 +5,13 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingTop="6dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -18,6 +19,7 @@
             android:id="@+id/rule_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold"
             tools:text="*.github.com" />
@@ -26,19 +28,24 @@
             android:id="@+id/rule_detail"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp"
-            tools:text="直达: mark.via" />
+            tools:text="动作: 直达 Via (mark.via)" />
     </LinearLayout>
 
     <Button
         android:id="@+id/btn_delete_rule"
-        style="?android:attr/borderlessButtonStyle"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
+        android:layout_height="32dp"
+        android:background="@drawable/bg_icon_btn"
         android:minWidth="0dp"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:stateListAnimator="@null"
         android:text="删除"
+        android:textAllCaps="false"
+        android:textColor="@color/btn_danger_text"
         android:textSize="12sp"
         tools:ignore="HardcodedText" />
 </LinearLayout>
