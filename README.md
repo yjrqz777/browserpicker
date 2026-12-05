@@ -13,6 +13,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License" /></a>
 </p>
 
+<p align="center">
+  <b>遇到 Bug 或有任何问题？请到 <a href="https://github.com/yjrqz777/browserpicker/issues">Issues</a> 反馈</b>
+</p>
+
 ---
 
 **BrowserPicker** 是一个基于 LSPosed 的网页链接拦截与浏览器选择器模块。手机里装了多个浏览器时，点开网页链接不再被强制丢给默认浏览器，而是弹出一个轻量的居中选择悬浮窗，让你当场挑一个打开，并可按来源 App、域名与小米传送门配置自动规则。
