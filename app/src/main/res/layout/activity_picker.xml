@@ -3,29 +3,22 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/picker_scrim"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:padding="20dp">
 
     <LinearLayout
         android:id="@+id/picker_sheet"
-        android:layout_width="match_parent"
+        android:layout_width="316dp"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="@drawable/bg_picker_sheet"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_floating_picker"
         android:clickable="true"
+        android:elevation="14dp"
         android:focusable="true"
         android:orientation="vertical"
-        android:paddingStart="18dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="20dp">
+        android:padding="16dp">
 
-        <View
-            android:layout_width="40dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="12dp"
-            android:background="#44888888" />
-
+        <!-- 标题栏 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -37,128 +30,168 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/picker_title"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:text="选择浏览器"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                tools:ignore="HardcodedText" />
+
+            <TextView
+                android:id="@+id/picker_meta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_icon_btn"
+                android:ellipsize="end"
+                android:maxWidth="130dp"
+                android:maxLines="1"
+                android:paddingStart="8dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="3dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:visibility="gone"
+                tools:text="QQ邮箱 · 内置网页"
+                tools:visibility="visible" />
 
             <Button
                 android:id="@+id/btn_cancel"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_icon_btn"
                 android:minWidth="0dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="@string/btn_cancel"
-                android:textSize="13sp" />
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:stateListAnimator="@null"
+                android:text="✕"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                tools:ignore="HardcodedText" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/picker_meta"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_chip"
-            android:paddingStart="10dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="5dp"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="12sp"
-            android:visibility="gone"
-            tools:text="来源: 微信 · Custom Tab · User 999"
-            tools:visibility="visible" />
-
-        <TextView
-            android:id="@+id/picker_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card"
-            android:ellipsize="middle"
-            android:maxLines="3"
-            android:padding="10dp"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="13sp"
-            tools:text="https://example.com/article?id=123" />
-
+        <!-- 精简 URL 栏 + 快捷按钮 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="6dp">
+
+            <TextView
+                android:id="@+id/picker_url"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="middle"
+                android:maxLines="2"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                tools:text="https://github.com/settings/security-log" />
 
             <Button
                 android:id="@+id/btn_copy_url"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:text="@string/btn_copy_url"
-                android:textSize="12sp" />
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_icon_btn"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:stateListAnimator="@null"
+                android:text="复制"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp"
+                tools:ignore="HardcodedText" />
 
             <Button
                 android:id="@+id/btn_clean_url"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:text="@string/btn_clean_url"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/btn_edit_url"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:text="@string/btn_edit_url"
-                android:textSize="12sp" />
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_icon_btn"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:stateListAnimator="@null"
+                android:text="清理"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp"
+                tools:ignore="HardcodedText" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/picker_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone"
+            tools:text="已自动清理追踪参数" />
+
+        <!-- 浏览器紧凑图标网格 -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:overScrollMode="ifContentScrolls">
+
+            <GridLayout
+                android:id="@+id/browser_grid_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:columnCount="4" />
+        </ScrollView>
+
+        <!-- 无可见浏览器时的快捷跳转按钮 -->
+        <Button
+            android:id="@+id/btn_open_settings"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_primary"
+            android:stateListAnimator="@null"
+            android:text="前往设置开启要显示的浏览器"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13sp"
+            android:visibility="gone"
+            tools:ignore="HardcodedText" />
+
+        <View
+            android:id="@+id/picker_footer_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="10dp"
+            android:background="@color/divider"
+            android:visibility="gone" />
 
         <CheckBox
             android:id="@+id/check_remember_domain"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="13sp"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
             android:visibility="gone"
-            tools:text="记住此域名 (example.com) 的浏览器选择"
+            tools:text="记住此域名 (github.com)"
             tools:visibility="visible" />
 
         <CheckBox
             android:id="@+id/check_strip_custom_tab"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="13sp"
-            android:visibility="gone"
-            tools:text="以普通标签页打开（剥离 Custom Tabs 参数）"
-            tools:visibility="visible" />
-
-        <TextView
-            android:id="@+id/picker_hint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:visibility="gone"
-            tools:text="已自动清理追踪参数" />
-
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:overScrollMode="ifContentScrolls">
-
-            <LinearLayout
-                android:id="@+id/browser_list_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-        </ScrollView>
+            tools:text="直达规则剥离 Custom Tabs" />
     </LinearLayout>
 </FrameLayout>

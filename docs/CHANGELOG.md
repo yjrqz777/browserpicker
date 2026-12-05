@@ -84,3 +84,18 @@
 - **重构主界面排版与交互细节**
   - `activity_main.xml`：新增大标题 Header；状态卡片按激活/未激活态自动切换柔和绿或琥珀色并展示胶囊徽标；核心开关升级为「主标题 + 副标题 + Switch」双行设置项并支持点击整行切换；各卡片列表项之间补充细分割线。
   - `item_manage_browser.xml`、`item_rule.xml`、`item_log.xml`：优化图标尺寸、文字层级对比度、紧凑圆角排序按钮（`↑`/`↓`）与红色删除操作样式。
+
+---
+
+## 功能迭代：居中小悬浮窗、浏览器显示开关同步与内置网页接管
+
+### 变更内容
+- **紧凑居中小悬浮窗（`PickerActivity.kt`、`activity_picker.xml`、`item_browser.xml`、`bg_floating_picker.xml`）**
+  - 选择界面由底部大面板重构为紧凑居中浮动小窗（4 列自适应图标网格 + 顶部精简 URL 栏与复制/清理按钮），点击外部蒙层或右上角关闭按钮即走。
+  - 若所有浏览器均被关闭显示，提示并提供快捷入口跳转主界面开启。
+- **主界面浏览器显示开关严格同步（`ConfigStore.kt`、`App.kt`、`BrowserScanner.kt`、`MainActivity.kt`）**
+  - 新增 `ConfigStore` 实现 `RemotePreferences` 与本地镜像双写同步，解决悬浮窗冷启动瞬间 `XposedService` 尚未异步就绪而回退读取空本地配置、导致已关闭浏览器仍出现的问题。
+  - 严格按主界面开关决定悬浮窗中是否展示对应浏览器，并在浏览器管理卡片实时显示「悬浮窗已开启 N 个」。
+- **应用内置 WebView 网页跳转拦截（`SystemServerHook.kt`、`InterceptDecision.kt`、`HookConfigCache.kt`、`PrefsKeys.kt`）**
+  - 新增「接管应用内置网页」设置开关（默认开启），在 `system_server` 识别非浏览器 App（如 QQ 邮箱等）拉起内置 WebView Activity 且携带 `http`/`https` 链接（含 `data` 或常见 Extra 键）的跳转，重定向至小悬浮窗供选择浏览器打开。
+  - 补充对应单元测试用例至 `InterceptDecisionTest.kt`。

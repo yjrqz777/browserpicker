@@ -16,6 +16,7 @@ import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
 import io.yjrqz777.libxposed.browserpicker.data.UrlCleaner
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.util.Locale
 
 class SystemServerHook(
     private val module: XposedModule,
@@ -108,18 +109,38 @@ class SystemServerHook(
         val callingPackage = fCallingPackage?.get(instance) as? String
         val userId = (fUserId?.get(instance) as? Int) ?: 0
 
-        val url = origIntent.dataString
-        val scheme = origIntent.scheme
-        val host = runCatching { origIntent.data?.host }.getOrNull()
         val targetPackage = origAInfo?.packageName
             ?: origRInfo?.activityInfo?.packageName
             ?: origIntent.`package`
             ?: origIntent.component?.packageName
 
-        val isCustomTab = detectCustomTab(origIntent)
+        val targetActivityName = origAInfo?.name
+            ?: origRInfo?.activityInfo?.name
+            ?: origIntent.component?.className
 
         val baseConfig = configCache.snapshot
         val mergedConfig = maybeMergeProbedBrowsers(instance, baseConfig)
+
+        var url = origIntent.dataString
+        var scheme = origIntent.scheme
+        var host = runCatching { origIntent.data?.host }.getOrNull()
+        var isInAppWebView = false
+
+        val isSelfNonBrowser = !callingPackage.isNullOrBlank() &&
+            callingPackage == targetPackage &&
+            callingPackage !in mergedConfig.knownBrowsers
+
+        if (isSelfNonBrowser && mergedConfig.interceptInAppWebView && isInAppWebViewActivity(targetActivityName)) {
+            val webUrl = extractHttpUrl(origIntent, url)
+            if (!webUrl.isNullOrBlank()) {
+                url = webUrl
+                scheme = UrlCleaner.extractScheme(webUrl)
+                host = UrlCleaner.extractHost(webUrl)
+                isInAppWebView = true
+            }
+        }
+
+        val isCustomTab = detectCustomTab(origIntent)
 
         val request = InterceptRequest(
             action = origIntent.action,
@@ -129,6 +150,7 @@ class SystemServerHook(
             callingPackage = callingPackage,
             targetPackage = targetPackage,
             isCustomTab = isCustomTab,
+            isInAppWebView = isInAppWebView,
             userId = userId
         )
 
@@ -137,6 +159,8 @@ class SystemServerHook(
             is DecisionResult.RedirectDirect -> applyDirectRedirect(
                 instance = instance,
                 origIntent = origIntent,
+                effectiveUrl = url.orEmpty(),
+                isInAppWebView = isInAppWebView,
                 userId = userId,
                 cleanTracking = mergedConfig.cleanTrackingParams,
                 decision = decision
@@ -144,11 +168,11 @@ class SystemServerHook(
 
             is DecisionResult.RedirectToPicker -> applyPickerRedirect(
                 instance = instance,
-                origIntent = origIntent,
                 url = url.orEmpty(),
                 callingPackage = callingPackage.orEmpty(),
                 targetPackage = targetPackage.orEmpty(),
                 isCustomTab = isCustomTab,
+                isInAppWebView = isInAppWebView,
                 userId = userId,
                 reason = decision.reason
             )
@@ -158,24 +182,33 @@ class SystemServerHook(
     private fun applyDirectRedirect(
         instance: Any,
         origIntent: Intent,
+        effectiveUrl: String,
+        isInAppWebView: Boolean,
         userId: Int,
         cleanTracking: Boolean,
         decision: DecisionResult.RedirectDirect
     ): Boolean {
-        val directIntent = Intent(origIntent).apply {
-            component = null
-            setPackage(decision.targetBrowser)
-            if (cleanTracking) {
-                val rawUrl = dataString
-                if (!rawUrl.isNullOrBlank()) {
-                    val cleaned = UrlCleaner.cleanTrackingParams(rawUrl)
-                    if (cleaned != rawUrl) {
-                        data = Uri.parse(cleaned)
-                    }
-                }
+        val finalUrl = if (cleanTracking && effectiveUrl.isNotBlank()) {
+            UrlCleaner.cleanTrackingParams(effectiveUrl)
+        } else {
+            effectiveUrl
+        }
+
+        val directIntent = if (isInAppWebView) {
+            Intent(Intent.ACTION_VIEW, Uri.parse(finalUrl)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                setPackage(decision.targetBrowser)
             }
-            if (decision.stripCustomTabs) {
-                stripCustomTabExtras(this)
+        } else {
+            Intent(origIntent).apply {
+                component = null
+                setPackage(decision.targetBrowser)
+                if (finalUrl.isNotBlank() && finalUrl != dataString) {
+                    data = Uri.parse(finalUrl)
+                }
+                if (decision.stripCustomTabs) {
+                    stripCustomTabExtras(this)
+                }
             }
         }
 
@@ -203,20 +236,21 @@ class SystemServerHook(
 
     private fun applyPickerRedirect(
         instance: Any,
-        origIntent: Intent,
         url: String,
         callingPackage: String,
         targetPackage: String,
         isCustomTab: Boolean,
+        isInAppWebView: Boolean,
         userId: Int,
         reason: String
     ): Boolean {
-        val pickerIntent = Intent(Intent.ACTION_VIEW, origIntent.data).apply {
+        val pickerIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             component = ComponentName(PrefsKeys.MODULE_PACKAGE, PrefsKeys.PICKER_ACTIVITY_CLASS)
             putExtra(PrefsKeys.EXTRA_ORIGINAL_URL, url)
             putExtra(PrefsKeys.EXTRA_CALLING_PACKAGE, callingPackage)
             putExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE, targetPackage)
             putExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, isCustomTab)
+            putExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, isInAppWebView)
             putExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, userId)
             putExtra(PrefsKeys.EXTRA_DECISION_REASON, reason)
         }
@@ -231,7 +265,7 @@ class SystemServerHook(
             module.log(
                 Log.INFO,
                 TAG,
-                "Intercepted ($reason): caller=$callingPackage, target=$targetPackage, customTab=$isCustomTab, user=$userId"
+                "Intercepted ($reason): caller=$callingPackage, target=$targetPackage, customTab=$isCustomTab, inAppWebView=$isInAppWebView, user=$userId"
             )
         } else {
             module.log(
@@ -241,6 +275,37 @@ class SystemServerHook(
             )
         }
         return applied
+    }
+
+    private fun isInAppWebViewActivity(activityName: String?): Boolean {
+        if (activityName.isNullOrBlank()) return false
+        val lower = activityName.lowercase(Locale.ROOT)
+        return PrefsKeys.IN_APP_WEBVIEW_ACTIVITY_KEYWORDS.any { keyword ->
+            lower.contains(keyword)
+        }
+    }
+
+    private fun extractHttpUrl(intent: Intent, dataString: String?): String? {
+        if (isHttpUrl(dataString)) return dataString?.trim()
+        return runCatching {
+            val extras = intent.extras ?: return@runCatching null
+            for (key in PrefsKeys.URL_EXTRA_CANDIDATE_KEYS) {
+                val candidate = extras.getString(key)?.trim()
+                if (isHttpUrl(candidate)) return@runCatching candidate
+            }
+            for (key in extras.keySet()) {
+                val value = runCatching { extras.getString(key) }.getOrNull()?.trim()
+                if (isHttpUrl(value)) return@runCatching value
+            }
+            null
+        }.getOrNull()
+    }
+
+    private fun isHttpUrl(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val trimmed = raw.trim()
+        return trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
     }
 
     private fun rewriteAndResolve(

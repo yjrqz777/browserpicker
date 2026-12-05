@@ -12,11 +12,12 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.Toast
-import io.yjrqz777.libxposed.browserpicker.App
 import io.yjrqz777.libxposed.browserpicker.R
 import io.yjrqz777.libxposed.browserpicker.data.BrowserInfo
 import io.yjrqz777.libxposed.browserpicker.data.BrowserScanner
+import io.yjrqz777.libxposed.browserpicker.data.ConfigStore
 import io.yjrqz777.libxposed.browserpicker.data.DomainRule
 import io.yjrqz777.libxposed.browserpicker.data.InterceptLogEntry
 import io.yjrqz777.libxposed.browserpicker.data.InterceptLogStore
@@ -26,6 +27,7 @@ import io.yjrqz777.libxposed.browserpicker.data.RuleCodec
 import io.yjrqz777.libxposed.browserpicker.data.UrlCleaner
 import io.yjrqz777.libxposed.browserpicker.databinding.ActivityPickerBinding
 import io.yjrqz777.libxposed.browserpicker.databinding.ItemBrowserBinding
+import io.yjrqz777.libxposed.browserpicker.ui.settings.MainActivity
 
 @SuppressLint("SetTextI18n")
 class PickerActivity : Activity() {
@@ -35,6 +37,7 @@ class PickerActivity : Activity() {
     private var callingPackageName: String = ""
     private var originalTargetPackage: String = ""
     private var isCustomTab: Boolean = false
+    private var isInAppWebView: Boolean = false
     private var sourceUserId: Int = 0
     private var decisionReason: String = ""
 
@@ -51,11 +54,12 @@ class PickerActivity : Activity() {
         callingPackageName = intent.getStringExtra(PrefsKeys.EXTRA_CALLING_PACKAGE).orEmpty()
         originalTargetPackage = intent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE).orEmpty()
         isCustomTab = intent.getBooleanExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, false)
+        isInAppWebView = intent.getBooleanExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, false)
         sourceUserId = intent.getIntExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, 0)
         decisionReason = intent.getStringExtra(PrefsKeys.EXTRA_DECISION_REASON).orEmpty()
 
-        val prefs = App.getConfigPreferences(this)
-        val autoClean = prefs.getBoolean(
+        val autoClean = ConfigStore.getBoolean(
+            this,
             PrefsKeys.KEY_CLEAN_TRACKING_PARAMS,
             PrefsKeys.DEFAULT_CLEAN_TRACKING_PARAMS
         )
@@ -89,14 +93,12 @@ class PickerActivity : Activity() {
         }
 
         val metaParts = mutableListOf<String>()
-        if (callingPackageName.isNotEmpty()) {
-            val callerLabel = resolveAppLabel(callingPackageName)
-            metaParts.add("来源: $callerLabel")
+        if (callingPackageName.isNotEmpty() && callingPackageName != packageName) {
+            metaParts.add(resolveAppLabel(callingPackageName))
         }
-        if (originalTargetPackage.isNotEmpty()) {
-            metaParts.add("原目标: ${resolveAppLabel(originalTargetPackage)}")
-        }
-        if (isCustomTab) {
+        if (isInAppWebView) {
+            metaParts.add("内置网页")
+        } else if (isCustomTab) {
             metaParts.add("Custom Tab")
         }
         if (sourceUserId != 0) {
@@ -115,19 +117,25 @@ class PickerActivity : Activity() {
         }
 
         if (isCustomTab) {
-            val defaultStrip = App.getConfigPreferences(this).getBoolean(
+            val defaultStrip = ConfigStore.getBoolean(
+                this,
                 PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
                 PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS
             )
+            binding.pickerFooterDivider.visibility = View.VISIBLE
             binding.checkStripCustomTab.visibility = View.VISIBLE
-            binding.checkStripCustomTab.text = "以普通标签页打开（剥离 Custom Tabs 参数）"
+            binding.checkStripCustomTab.text = "直达规则剥离 Custom Tabs 参数"
             binding.checkStripCustomTab.isChecked = defaultStrip
+        }
+
+        binding.pickerUrl.setOnClickListener {
+            showEditUrlDialog()
         }
 
         binding.btnCopyUrl.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText("url", currentUrl))
-            Toast.makeText(this, "链接已复制到剪贴板", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "链接已复制", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnCleanUrl.setOnClickListener {
@@ -142,8 +150,11 @@ class PickerActivity : Activity() {
             }
         }
 
-        binding.btnEditUrl.setOnClickListener {
-            showEditUrlDialog()
+        binding.btnOpenSettings.setOnClickListener {
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            finish()
         }
     }
 
@@ -151,8 +162,9 @@ class PickerActivity : Activity() {
         binding.pickerUrl.text = currentUrl
         val host = UrlCleaner.extractHost(currentUrl)
         if (!host.isNullOrEmpty()) {
+            binding.pickerFooterDivider.visibility = View.VISIBLE
             binding.checkRememberDomain.visibility = View.VISIBLE
-            binding.checkRememberDomain.text = "记住此域名 ($host) 的浏览器选择"
+            binding.checkRememberDomain.text = "记住此域名 ($host)"
         } else {
             binding.checkRememberDomain.visibility = View.GONE
             binding.checkRememberDomain.isChecked = false
@@ -184,28 +196,38 @@ class PickerActivity : Activity() {
 
     private fun populateBrowsers() {
         val browsers = BrowserScanner.scanVisibleBrowsers(this, loadIcons = true)
-        binding.browserListContainer.removeAllViews()
+        binding.browserGridContainer.removeAllViews()
 
         if (browsers.isEmpty()) {
             binding.pickerHint.visibility = View.VISIBLE
-            binding.pickerHint.text = "未扫描到可用的浏览器应用"
+            binding.pickerHint.text = "当前没有开启要在悬浮窗显示的浏览器"
+            binding.btnOpenSettings.visibility = View.VISIBLE
             return
         }
 
+        binding.btnOpenSettings.visibility = View.GONE
+        val columns = browsers.size.coerceIn(1, 4)
+        binding.browserGridContainer.columnCount = columns
+
         val inflater = LayoutInflater.from(this)
         for (browser in browsers) {
-            val itemBinding = ItemBrowserBinding.inflate(inflater, binding.browserListContainer, false)
+            val itemBinding = ItemBrowserBinding.inflate(inflater, binding.browserGridContainer, false)
             itemBinding.browserLabel.text = browser.label
-            itemBinding.browserPackage.text = browser.packageName
             if (browser.icon != null) {
                 itemBinding.browserIcon.setImageDrawable(browser.icon)
             } else {
                 itemBinding.browserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
             }
+            val params = GridLayout.LayoutParams().apply {
+                width = 0
+                height = GridLayout.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+            }
+            itemBinding.root.layoutParams = params
             itemBinding.root.setOnClickListener {
                 onBrowserSelected(browser)
             }
-            binding.browserListContainer.addView(itemBinding.root)
+            binding.browserGridContainer.addView(itemBinding.root)
         }
     }
 
@@ -217,13 +239,11 @@ class PickerActivity : Activity() {
             }
         }
         if (isCustomTab) {
-            App.getConfigPreferences(this)
-                .edit()
-                .putBoolean(
-                    PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
-                    binding.checkStripCustomTab.isChecked
-                )
-                .apply()
+            ConfigStore.putBoolean(
+                this,
+                PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
+                binding.checkStripCustomTab.isChecked
+            )
         }
 
         val launched = launchBrowser(browser)
@@ -280,14 +300,11 @@ class PickerActivity : Activity() {
     }
 
     private fun saveDomainRule(host: String, browserPackage: String) {
-        val prefs = App.getConfigPreferences(this)
-        val existing = RuleCodec.decodeDomainRules(prefs.getString(PrefsKeys.KEY_DOMAIN_RULES, ""))
+        val existing = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, ""))
             .filterNot { it.pattern.equals(host, ignoreCase = true) }
             .toMutableList()
         existing.add(0, DomainRule(pattern = host, action = RuleAction.DIRECT, targetBrowser = browserPackage))
-        prefs.edit()
-            .putString(PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing))
-            .apply()
+        ConfigStore.putString(this, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing))
         Toast.makeText(this, "已记住域名 $host 的浏览器规则", Toast.LENGTH_SHORT).show()
     }
 

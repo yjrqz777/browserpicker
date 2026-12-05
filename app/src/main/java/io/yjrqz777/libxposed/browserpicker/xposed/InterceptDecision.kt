@@ -14,6 +14,7 @@ data class InterceptRequest(
     val callingPackage: String? = null,
     val targetPackage: String? = null,
     val isCustomTab: Boolean = false,
+    val isInAppWebView: Boolean = false,
     val userId: Int = 0
 )
 
@@ -36,8 +37,17 @@ object InterceptDecision {
             return DecisionResult.Allow("module_disabled")
         }
 
-        if (request.action != ACTION_VIEW) {
-            return DecisionResult.Allow("non_view_action")
+        if (request.isInAppWebView) {
+            if (!config.interceptInAppWebView) {
+                return DecisionResult.Allow("in_app_webview_disabled")
+            }
+            if (request.action != null && request.action != ACTION_VIEW) {
+                return DecisionResult.Allow("non_view_action")
+            }
+        } else {
+            if (request.action != ACTION_VIEW) {
+                return DecisionResult.Allow("non_view_action")
+            }
         }
 
         val url = request.url?.trim().orEmpty()
@@ -65,20 +75,24 @@ object InterceptDecision {
             return DecisionResult.Allow("unknown_target")
         }
 
-        if (caller.isNotEmpty() && caller == target) {
-            return DecisionResult.Allow("browser_self_navigation")
-        }
-
         if (caller.isNotEmpty() && caller in config.bypassCallers) {
             return DecisionResult.Allow("bypass_caller")
         }
 
-        if (target !in config.knownBrowsers) {
-            return DecisionResult.Allow("non_browser_target")
-        }
-
-        if (request.isCustomTab && !config.interceptCustomTabs) {
-            return DecisionResult.Allow("custom_tabs_disabled")
+        if (request.isInAppWebView) {
+            if (caller in config.knownBrowsers) {
+                return DecisionResult.Allow("browser_self_navigation")
+            }
+        } else {
+            if (caller.isNotEmpty() && caller == target) {
+                return DecisionResult.Allow("browser_self_navigation")
+            }
+            if (target !in config.knownBrowsers) {
+                return DecisionResult.Allow("non_browser_target")
+            }
+            if (request.isCustomTab && !config.interceptCustomTabs) {
+                return DecisionResult.Allow("custom_tabs_disabled")
+            }
         }
 
         val appRule = if (caller.isNotEmpty()) {
@@ -109,6 +123,7 @@ object InterceptDecision {
                     currentTarget = target,
                     isCustomTab = request.isCustomTab,
                     stripCustomTabs = config.stripCustomTabsExtras,
+                    isInAppWebView = request.isInAppWebView,
                     directReason = "domain_rule_direct",
                     sameTargetReason = "domain_rule_already_target"
                 )
@@ -124,13 +139,19 @@ object InterceptDecision {
                     currentTarget = target,
                     isCustomTab = request.isCustomTab,
                     stripCustomTabs = config.stripCustomTabsExtras,
+                    isInAppWebView = request.isInAppWebView,
                     directReason = "app_rule_direct",
                     sameTargetReason = "app_rule_already_target"
                 )
             }
         }
 
-        return DecisionResult.RedirectToPicker("default_browser_intercept")
+        val defaultReason = if (request.isInAppWebView) {
+            "in_app_webview_intercept"
+        } else {
+            "default_browser_intercept"
+        }
+        return DecisionResult.RedirectToPicker(defaultReason)
     }
 
     private fun resolveDirectDecision(
@@ -138,6 +159,7 @@ object InterceptDecision {
         currentTarget: String,
         isCustomTab: Boolean,
         stripCustomTabs: Boolean,
+        isInAppWebView: Boolean,
         directReason: String,
         sameTargetReason: String
     ): DecisionResult {
@@ -146,7 +168,7 @@ object InterceptDecision {
             return DecisionResult.RedirectToPicker("direct_rule_missing_target")
         }
         val shouldStrip = isCustomTab && stripCustomTabs
-        if (browser == currentTarget && !shouldStrip) {
+        if (!isInAppWebView && browser == currentTarget && !shouldStrip) {
             return DecisionResult.Allow(sameTargetReason)
         }
         return DecisionResult.RedirectDirect(

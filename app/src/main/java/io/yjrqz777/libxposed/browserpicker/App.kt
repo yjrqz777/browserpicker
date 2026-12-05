@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
+import io.yjrqz777.libxposed.browserpicker.data.ConfigStore
 import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -70,6 +71,7 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
 
     override fun onServiceBind(service: XposedService) {
         xposedService = service
+        ConfigStore.syncOnServiceBound(this)
         notifyServiceStateChanged(service)
     }
 

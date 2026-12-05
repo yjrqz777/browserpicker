@@ -195,4 +195,38 @@ class InterceptDecisionTest {
             )
         )
     }
+
+    @Test
+    fun interceptsInAppWebViewFromNonBrowserAppWhenEnabled() {
+        val request = InterceptRequest(
+            action = null,
+            url = "https://github.com/settings/security-log",
+            callingPackage = "com.tencent.androidqqmail",
+            targetPackage = "com.tencent.androidqqmail",
+            isInAppWebView = true
+        )
+        assertEquals(
+            DecisionResult.RedirectToPicker("in_app_webview_intercept"),
+            InterceptDecision.decide(request, defaultConfig.copy(interceptInAppWebView = true))
+        )
+        assertEquals(
+            DecisionResult.Allow("in_app_webview_disabled"),
+            InterceptDecision.decide(request, defaultConfig.copy(interceptInAppWebView = false))
+        )
+    }
+
+    @Test
+    fun neverInterceptsBrowserOwnWebView() {
+        val request = InterceptRequest(
+            action = null,
+            url = "https://example.com",
+            callingPackage = "com.android.chrome",
+            targetPackage = "com.android.chrome",
+            isInAppWebView = true
+        )
+        assertEquals(
+            DecisionResult.Allow("browser_self_navigation"),
+            InterceptDecision.decide(request, defaultConfig.copy(interceptInAppWebView = true))
+        )
+    }
 }

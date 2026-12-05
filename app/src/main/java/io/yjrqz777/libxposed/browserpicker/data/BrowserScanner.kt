@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
-import io.yjrqz777.libxposed.browserpicker.App
 
 object BrowserScanner {
 
@@ -65,21 +64,18 @@ object BrowserScanner {
     }
 
     fun scanVisibleBrowsers(context: Context, loadIcons: Boolean = true): List<BrowserInfo> {
-        val prefs = App.getConfigPreferences(context)
-        val hidden = prefs.getStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, emptySet()).orEmpty()
-        val order = RuleCodec.decodeOrder(prefs.getString(PrefsKeys.KEY_BROWSER_ORDER, ""))
+        val hidden = ConfigStore.getStringSet(context, PrefsKeys.KEY_HIDDEN_BROWSERS)
+        val order = RuleCodec.decodeOrder(ConfigStore.getString(context, PrefsKeys.KEY_BROWSER_ORDER, ""))
         val all = scanAllBrowsers(context, customOrder = order, loadIcons = loadIcons)
-        val visible = all.filterNot { it.packageName in hidden }
-        return visible.ifEmpty { all }
+        return all.filterNot { it.packageName in hidden }
     }
 
     fun syncKnownBrowsers(context: Context): List<BrowserInfo> {
-        val prefs = App.getConfigPreferences(context)
-        val order = RuleCodec.decodeOrder(prefs.getString(PrefsKeys.KEY_BROWSER_ORDER, ""))
+        val order = RuleCodec.decodeOrder(ConfigStore.getString(context, PrefsKeys.KEY_BROWSER_ORDER, ""))
         val all = scanAllBrowsers(context, customOrder = order, loadIcons = true)
         val pkgSet = all.map { it.packageName }.toSet()
         if (pkgSet.isNotEmpty()) {
-            prefs.edit().putStringSet(PrefsKeys.KEY_KNOWN_BROWSERS, pkgSet).apply()
+            ConfigStore.putStringSet(context, PrefsKeys.KEY_KNOWN_BROWSERS, pkgSet)
         }
         return all
     }

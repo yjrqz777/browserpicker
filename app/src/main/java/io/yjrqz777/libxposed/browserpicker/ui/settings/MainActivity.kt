@@ -26,6 +26,7 @@ import io.yjrqz777.libxposed.browserpicker.R
 import io.yjrqz777.libxposed.browserpicker.data.AppRule
 import io.yjrqz777.libxposed.browserpicker.data.BrowserInfo
 import io.yjrqz777.libxposed.browserpicker.data.BrowserScanner
+import io.yjrqz777.libxposed.browserpicker.data.ConfigStore
 import io.yjrqz777.libxposed.browserpicker.data.DomainRule
 import io.yjrqz777.libxposed.browserpicker.data.InterceptLogStore
 import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
@@ -192,6 +193,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.rowModuleEnabled.setOnClickListener { binding.switchModuleEnabled.toggle() }
         binding.rowCustomTabs.setOnClickListener { binding.switchCustomTabs.toggle() }
         binding.rowStripCustomTabs.setOnClickListener { binding.switchStripCustomTabs.toggle() }
+        binding.rowInAppWebview.setOnClickListener { binding.switchInAppWebview.toggle() }
         binding.rowCleanTracking.setOnClickListener { binding.switchCleanTracking.toggle() }
 
         binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
@@ -207,6 +209,11 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.switchStripCustomTabs.setOnCheckedChangeListener { _, isChecked ->
             if (updatingSwitches) return@setOnCheckedChangeListener
             saveBooleanPref(PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS, isChecked)
+        }
+
+        binding.switchInAppWebview.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitches) return@setOnCheckedChangeListener
+            saveBooleanPref(PrefsKeys.KEY_INTERCEPT_IN_APP_WEBVIEW, isChecked)
         }
 
         binding.switchCleanTracking.setOnCheckedChangeListener { _, isChecked ->
@@ -295,21 +302,29 @@ class MainActivity : Activity(), App.ServiceStateListener {
     }
 
     private fun loadSwitchesIntoUi() {
-        val prefs = App.getConfigPreferences(this)
         updatingSwitches = true
-        binding.switchModuleEnabled.isChecked = prefs.getBoolean(
+        binding.switchModuleEnabled.isChecked = ConfigStore.getBoolean(
+            this,
             PrefsKeys.KEY_MODULE_ENABLED,
             PrefsKeys.DEFAULT_MODULE_ENABLED
         )
-        binding.switchCustomTabs.isChecked = prefs.getBoolean(
+        binding.switchCustomTabs.isChecked = ConfigStore.getBoolean(
+            this,
             PrefsKeys.KEY_INTERCEPT_CUSTOM_TABS,
             PrefsKeys.DEFAULT_INTERCEPT_CUSTOM_TABS
         )
-        binding.switchStripCustomTabs.isChecked = prefs.getBoolean(
+        binding.switchStripCustomTabs.isChecked = ConfigStore.getBoolean(
+            this,
             PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
             PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS
         )
-        binding.switchCleanTracking.isChecked = prefs.getBoolean(
+        binding.switchInAppWebview.isChecked = ConfigStore.getBoolean(
+            this,
+            PrefsKeys.KEY_INTERCEPT_IN_APP_WEBVIEW,
+            PrefsKeys.DEFAULT_INTERCEPT_IN_APP_WEBVIEW
+        )
+        binding.switchCleanTracking.isChecked = ConfigStore.getBoolean(
+            this,
             PrefsKeys.KEY_CLEAN_TRACKING_PARAMS,
             PrefsKeys.DEFAULT_CLEAN_TRACKING_PARAMS
         )
@@ -317,11 +332,11 @@ class MainActivity : Activity(), App.ServiceStateListener {
     }
 
     private fun refreshBrowsersSection() {
-        val prefs = App.getConfigPreferences(this)
         scannedBrowsers = BrowserScanner.syncKnownBrowsers(this)
-        val hidden = prefs.getStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, emptySet()).orEmpty().toMutableSet()
+        val hidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS).toMutableSet()
 
-        binding.browserCountBadge.text = "已检测到 ${scannedBrowsers.size} 个浏览器，支持排序与隐藏"
+        val visibleCount = scannedBrowsers.count { it.packageName !in hidden }
+        binding.browserCountBadge.text = "共 ${scannedBrowsers.size} 个，悬浮窗已开启 $visibleCount 个（开关控制是否显示）"
         binding.browserManageContainer.removeAllViews()
         if (scannedBrowsers.isEmpty()) {
             binding.browserManageContainer.addView(createEmptyHint("未扫描到已安装浏览器"))
@@ -356,19 +371,15 @@ class MainActivity : Activity(), App.ServiceStateListener {
             item.switchVisible.setOnCheckedChangeListener(null)
             item.switchVisible.isChecked = browser.packageName !in hidden
             item.switchVisible.setOnCheckedChangeListener { _, isVisible ->
-                val latestHidden = App.getConfigPreferences(this)
-                    .getStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, emptySet())
-                    .orEmpty()
-                    .toMutableSet()
+                val latestHidden = ConfigStore.getStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS).toMutableSet()
                 if (isVisible) {
                     latestHidden.remove(browser.packageName)
                 } else {
                     latestHidden.add(browser.packageName)
                 }
-                App.getConfigPreferences(this)
-                    .edit()
-                    .putStringSet(PrefsKeys.KEY_HIDDEN_BROWSERS, latestHidden)
-                    .apply()
+                ConfigStore.putStringSet(this, PrefsKeys.KEY_HIDDEN_BROWSERS, latestHidden)
+                val nowVisible = scannedBrowsers.count { it.packageName !in latestHidden }
+                binding.browserCountBadge.text = "共 ${scannedBrowsers.size} 个，悬浮窗已开启 $nowVisible 个（开关控制是否显示）"
             }
 
             binding.browserManageContainer.addView(item.root)
@@ -380,16 +391,12 @@ class MainActivity : Activity(), App.ServiceStateListener {
         val mutable = scannedBrowsers.map { it.packageName }.toMutableList()
         val moved = mutable.removeAt(fromIndex)
         mutable.add(toIndex, moved)
-        App.getConfigPreferences(this)
-            .edit()
-            .putString(PrefsKeys.KEY_BROWSER_ORDER, RuleCodec.encodeOrder(mutable))
-            .apply()
+        ConfigStore.putString(this, PrefsKeys.KEY_BROWSER_ORDER, RuleCodec.encodeOrder(mutable))
         refreshBrowsersSection()
     }
 
     private fun refreshAppRulesSection() {
-        val prefs = App.getConfigPreferences(this)
-        val rules = RuleCodec.decodeAppRules(prefs.getString(PrefsKeys.KEY_APP_RULES, ""))
+        val rules = RuleCodec.decodeAppRules(ConfigStore.getString(this, PrefsKeys.KEY_APP_RULES, ""))
         binding.appRulesContainer.removeAllViews()
         if (rules.isEmpty()) {
             binding.appRulesContainer.addView(createEmptyHint("暂无来源 App 规则"))
@@ -405,7 +412,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
             item.ruleDetail.text = formatRuleAction(rule.action, rule.targetBrowser)
             item.btnDeleteRule.setOnClickListener {
                 val updated = rules.filterNot { it.callerPackage == rule.callerPackage }
-                prefs.edit().putString(PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(updated)).apply()
+                ConfigStore.putString(this, PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(updated))
                 refreshAppRulesSection()
             }
             binding.appRulesContainer.addView(item.root)
@@ -413,8 +420,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
     }
 
     private fun refreshDomainRulesSection() {
-        val prefs = App.getConfigPreferences(this)
-        val rules = RuleCodec.decodeDomainRules(prefs.getString(PrefsKeys.KEY_DOMAIN_RULES, ""))
+        val rules = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, ""))
         binding.domainRulesContainer.removeAllViews()
         if (rules.isEmpty()) {
             binding.domainRulesContainer.addView(createEmptyHint("暂无域名规则"))
@@ -430,7 +436,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
             item.ruleDetail.text = formatRuleAction(rule.action, rule.targetBrowser)
             item.btnDeleteRule.setOnClickListener {
                 val updated = rules.filterNot { it.pattern.equals(rule.pattern, ignoreCase = true) }
-                prefs.edit().putString(PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(updated)).apply()
+                ConfigStore.putString(this, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(updated))
                 refreshDomainRulesSection()
             }
             binding.domainRulesContainer.addView(item.root)
@@ -532,21 +538,20 @@ class MainActivity : Activity(), App.ServiceStateListener {
                     return@setPositiveButton
                 }
 
-                val prefs = App.getConfigPreferences(this)
                 if (isDomain) {
                     val normalized = DomainRule.normalizeDomainPattern(rawKey)
-                    val existing = RuleCodec.decodeDomainRules(prefs.getString(PrefsKeys.KEY_DOMAIN_RULES, ""))
+                    val existing = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, ""))
                         .filterNot { it.pattern.equals(normalized, ignoreCase = true) }
                         .toMutableList()
                     existing.add(0, DomainRule(normalized, selectedAction, targetBrowser))
-                    prefs.edit().putString(PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing)).apply()
+                    ConfigStore.putString(this, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing))
                     refreshDomainRulesSection()
                 } else {
-                    val existing = RuleCodec.decodeAppRules(prefs.getString(PrefsKeys.KEY_APP_RULES, ""))
+                    val existing = RuleCodec.decodeAppRules(ConfigStore.getString(this, PrefsKeys.KEY_APP_RULES, ""))
                         .filterNot { it.callerPackage == rawKey }
                         .toMutableList()
                     existing.add(0, AppRule(rawKey, selectedAction, targetBrowser))
-                    prefs.edit().putString(PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(existing)).apply()
+                    ConfigStore.putString(this, PrefsKeys.KEY_APP_RULES, RuleCodec.encodeAppRules(existing))
                     refreshAppRulesSection()
                 }
             }
@@ -554,7 +559,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
     }
 
     private fun saveBooleanPref(key: String, value: Boolean) {
-        App.getConfigPreferences(this).edit().putBoolean(key, value).apply()
+        ConfigStore.putBoolean(this, key, value)
     }
 
     private fun formatRuleAction(action: RuleAction, targetBrowser: String?): String {

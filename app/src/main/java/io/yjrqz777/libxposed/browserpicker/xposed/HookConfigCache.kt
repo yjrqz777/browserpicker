@@ -10,6 +10,7 @@ data class HookConfigSnapshot(
     val moduleEnabled: Boolean = PrefsKeys.DEFAULT_MODULE_ENABLED,
     val interceptCustomTabs: Boolean = PrefsKeys.DEFAULT_INTERCEPT_CUSTOM_TABS,
     val stripCustomTabsExtras: Boolean = PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS,
+    val interceptInAppWebView: Boolean = PrefsKeys.DEFAULT_INTERCEPT_IN_APP_WEBVIEW,
     val cleanTrackingParams: Boolean = PrefsKeys.DEFAULT_CLEAN_TRACKING_PARAMS,
     val knownBrowsers: Set<String> = PrefsKeys.BUILTIN_KNOWN_BROWSERS,
     val appRules: List<AppRule> = emptyList(),
@@ -67,6 +68,13 @@ class HookConfigCache(
                 )
             }.getOrDefault(PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS)
 
+            val interceptInAppWebView = runCatching {
+                prefs.getBoolean(
+                    PrefsKeys.KEY_INTERCEPT_IN_APP_WEBVIEW,
+                    PrefsKeys.DEFAULT_INTERCEPT_IN_APP_WEBVIEW
+                )
+            }.getOrDefault(PrefsKeys.DEFAULT_INTERCEPT_IN_APP_WEBVIEW)
+
             val cleanTrackingParams = runCatching {
                 prefs.getBoolean(
                     PrefsKeys.KEY_CLEAN_TRACKING_PARAMS,
@@ -94,6 +102,7 @@ class HookConfigCache(
                 moduleEnabled = moduleEnabled,
                 interceptCustomTabs = interceptCustomTabs,
                 stripCustomTabsExtras = stripCustomTabsExtras,
+                interceptInAppWebView = interceptInAppWebView,
                 cleanTrackingParams = cleanTrackingParams,
                 knownBrowsers = PrefsKeys.BUILTIN_KNOWN_BROWSERS + syncedBrowsers,
                 appRules = RuleCodec.decodeAppRules(appRulesRaw),

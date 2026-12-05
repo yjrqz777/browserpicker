@@ -11,6 +11,7 @@ object PrefsKeys {
     const val KEY_MODULE_ENABLED = "module_enabled"
     const val KEY_INTERCEPT_CUSTOM_TABS = "intercept_custom_tabs"
     const val KEY_STRIP_CUSTOM_TABS_EXTRAS = "strip_custom_tabs_extras"
+    const val KEY_INTERCEPT_IN_APP_WEBVIEW = "intercept_in_app_webview"
     const val KEY_CLEAN_TRACKING_PARAMS = "clean_tracking_params"
     const val KEY_HIDDEN_BROWSERS = "hidden_browsers"
     const val KEY_BROWSER_ORDER = "browser_order"
@@ -22,14 +23,45 @@ object PrefsKeys {
     const val DEFAULT_MODULE_ENABLED = true
     const val DEFAULT_INTERCEPT_CUSTOM_TABS = false
     const val DEFAULT_STRIP_CUSTOM_TABS_EXTRAS = true
+    const val DEFAULT_INTERCEPT_IN_APP_WEBVIEW = true
     const val DEFAULT_CLEAN_TRACKING_PARAMS = false
 
     const val EXTRA_ORIGINAL_URL = "io.yjrqz777.browserpicker.extra.ORIGINAL_URL"
     const val EXTRA_CALLING_PACKAGE = "io.yjrqz777.browserpicker.extra.CALLING_PACKAGE"
     const val EXTRA_ORIGINAL_TARGET_PACKAGE = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_PACKAGE"
     const val EXTRA_IS_CUSTOM_TAB = "io.yjrqz777.browserpicker.extra.IS_CUSTOM_TAB"
+    const val EXTRA_IS_IN_APP_WEBVIEW = "io.yjrqz777.browserpicker.extra.IS_IN_APP_WEBVIEW"
     const val EXTRA_SOURCE_USER_ID = "io.yjrqz777.browserpicker.extra.SOURCE_USER_ID"
     const val EXTRA_DECISION_REASON = "io.yjrqz777.browserpicker.extra.DECISION_REASON"
+
+    val IN_APP_WEBVIEW_ACTIVITY_KEYWORDS: List<String> = listOf(
+        "webview",
+        "webbrowser",
+        "inappbrowser",
+        "browseractivity",
+        "webactivity",
+        "webpage",
+        "innerbrowser",
+        "qbrowser"
+    )
+
+    val URL_EXTRA_CANDIDATE_KEYS: List<String> = listOf(
+        "url",
+        "rawUrl",
+        "raw_url",
+        "web_url",
+        "webUrl",
+        "link",
+        "target_url",
+        "load_url",
+        "EXTRA_URL",
+        "mUrl",
+        "original_url",
+        "href",
+        "uri",
+        "page_url",
+        "open_url"
+    )
 
     val BUILTIN_KNOWN_BROWSERS: Set<String> = setOf(
         "com.android.chrome",
