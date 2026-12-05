@@ -12,3 +12,5 @@ build
 *.p12
 /keystore/
 /keys/
+app/release/browserpicker-release-v1.0.0.apk
+/app/release
