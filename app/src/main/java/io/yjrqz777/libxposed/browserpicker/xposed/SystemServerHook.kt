@@ -170,9 +170,11 @@ class SystemServerHook(
 
             is DecisionResult.RedirectToPicker -> applyPickerRedirect(
                 instance = instance,
+                origIntent = origIntent,
                 url = url.orEmpty(),
                 callingPackage = callingPackage.orEmpty(),
                 targetPackage = targetPackage.orEmpty(),
+                targetActivityName = targetActivityName.orEmpty(),
                 isCustomTab = isCustomTab,
                 isInAppWebView = isInAppWebView,
                 userId = userId,
@@ -238,9 +240,11 @@ class SystemServerHook(
 
     private fun applyPickerRedirect(
         instance: Any,
+        origIntent: Intent,
         url: String,
         callingPackage: String,
         targetPackage: String,
+        targetActivityName: String,
         isCustomTab: Boolean,
         isInAppWebView: Boolean,
         userId: Int,
@@ -251,10 +255,14 @@ class SystemServerHook(
             putExtra(PrefsKeys.EXTRA_ORIGINAL_URL, url)
             putExtra(PrefsKeys.EXTRA_CALLING_PACKAGE, callingPackage)
             putExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE, targetPackage)
+            putExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_ACTIVITY, targetActivityName)
             putExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, isCustomTab)
             putExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, isInAppWebView)
             putExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, userId)
             putExtra(PrefsKeys.EXTRA_DECISION_REASON, reason)
+            runCatching {
+                putExtra(PrefsKeys.EXTRA_ORIGINAL_INTENT, Intent(origIntent))
+            }
         }
 
         val applied = rewriteAndResolve(

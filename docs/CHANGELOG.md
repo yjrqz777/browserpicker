@@ -114,3 +114,14 @@
   - 识别小米传送门及识屏组件（`com.miui.contentextension`、`com.xiaomi.contentextension`、`com.xiaomi.aiasst.vision`）发起的网页跳转，在主界面「核心设置」新增「小米传送门专属浏览器」选项，支持单独设为弹出悬浮窗、直达指定浏览器或不拦截。
 - **单元测试补充（`InterceptDecisionTest.kt`、`RuleModelsTest.kt`）**
   - 新增系统 Resolver 直接拦截、传送门专属浏览器直达/放行与中转链接解包测试。
+
+---
+
+## 功能迭代：悬浮窗新增「按原方式放行」按钮
+
+### 变更内容
+- **透传原始跳转意图（`PrefsKeys.kt`、`SystemServerHook.kt`）**
+  - 拦截重定向至 `PickerActivity` 时，额外附带 `EXTRA_ORIGINAL_TARGET_ACTIVITY` 与原始 `Intent` 安全副本（`EXTRA_ORIGINAL_INTENT`）。
+- **悬浮窗放行交互（`activity_picker.xml`、`PickerActivity.kt`）**
+  - 悬浮窗底部新增「放行（按原方式：...）」按钮，点击后按原 Intent -> 原组件 -> 原目标包名 -> 系统默认方式的顺序无循环放行。
+  - 若勾选了「记住此域名」再点击放行，将自动为该域名保存 `BYPASS`（自动放行）规则，并写入拦截日志。

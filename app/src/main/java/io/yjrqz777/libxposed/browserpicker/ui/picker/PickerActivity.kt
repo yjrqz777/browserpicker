@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -36,6 +37,8 @@ class PickerActivity : Activity() {
     private var currentUrl: String = ""
     private var callingPackageName: String = ""
     private var originalTargetPackage: String = ""
+    private var originalTargetActivity: String = ""
+    private var originalIntent: Intent? = null
     private var isCustomTab: Boolean = false
     private var isInAppWebView: Boolean = false
     private var sourceUserId: Int = 0
@@ -53,6 +56,8 @@ class PickerActivity : Activity() {
 
         callingPackageName = intent.getStringExtra(PrefsKeys.EXTRA_CALLING_PACKAGE).orEmpty()
         originalTargetPackage = intent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE).orEmpty()
+        originalTargetActivity = intent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_ACTIVITY).orEmpty()
+        originalIntent = extractOriginalIntent(intent)
         isCustomTab = intent.getBooleanExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, false)
         isInAppWebView = intent.getBooleanExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, false)
         sourceUserId = intent.getIntExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, 0)
@@ -156,6 +161,15 @@ class PickerActivity : Activity() {
             })
             finish()
         }
+
+        val targetHint = when {
+            originalTargetPackage.isBlank() || originalTargetPackage in PrefsKeys.SYSTEM_RESOLVER_PACKAGES -> "系统默认"
+            else -> resolveAppLabel(originalTargetPackage)
+        }
+        binding.btnBypassOriginal.text = "放行（按原方式：$targetHint）"
+        binding.btnBypassOriginal.setOnClickListener {
+            onBypassOriginal()
+        }
     }
 
     private fun updateUrlDisplay() {
@@ -235,7 +249,7 @@ class PickerActivity : Activity() {
         if (binding.checkRememberDomain.isChecked) {
             val host = UrlCleaner.extractHost(currentUrl)
             if (!host.isNullOrEmpty()) {
-                saveDomainRule(host, browser.packageName)
+                saveDomainRule(host, RuleAction.DIRECT, browser.packageName)
             }
         }
         if (isCustomTab) {
@@ -299,13 +313,113 @@ class PickerActivity : Activity() {
         return true
     }
 
-    private fun saveDomainRule(host: String, browserPackage: String) {
+    private fun onBypassOriginal() {
+        if (binding.checkRememberDomain.isChecked) {
+            val host = UrlCleaner.extractHost(currentUrl)
+            if (!host.isNullOrEmpty()) {
+                saveDomainRule(host, RuleAction.BYPASS, null)
+            }
+        }
+
+        val launched = launchOriginalWay()
+        InterceptLogStore.append(
+            this,
+            InterceptLogEntry(
+                timestampMs = System.currentTimeMillis(),
+                callingPackage = callingPackageName.ifEmpty { "manual" },
+                originalTargetPackage = originalTargetPackage.ifEmpty { "unknown" },
+                selectedBrowser = "bypass:${originalTargetPackage.ifEmpty { "system" }}",
+                url = currentUrl,
+                isCustomTab = isCustomTab,
+                sourceUserId = sourceUserId,
+                note = if (launched) "user_bypass" else "bypass_failed"
+            )
+        )
+        finish()
+    }
+
+    private fun launchOriginalWay(): Boolean {
+        val orig = originalIntent
+        if (orig != null) {
+            val replay = Intent(orig).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { startActivity(replay) }.isSuccess) {
+                return true
+            }
+        }
+
+        val uri = Uri.parse(currentUrl)
+        if (originalTargetPackage.isNotBlank() &&
+            originalTargetPackage !in PrefsKeys.SYSTEM_RESOLVER_PACKAGES &&
+            originalTargetActivity.isNotBlank()
+        ) {
+            val componentIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                setClassName(originalTargetPackage, originalTargetActivity)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { startActivity(componentIntent) }.isSuccess) {
+                return true
+            }
+        }
+
+        if (originalTargetPackage.isNotBlank() &&
+            originalTargetPackage !in PrefsKeys.SYSTEM_RESOLVER_PACKAGES
+        ) {
+            val pkgIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                setPackage(originalTargetPackage)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { startActivity(pkgIntent) }.isSuccess) {
+                return true
+            }
+        }
+
+        val systemIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallbackResult = runCatching { startActivity(systemIntent) }
+        if (fallbackResult.isFailure) {
+            Toast.makeText(
+                this,
+                "按原方式放行失败: ${fallbackResult.exceptionOrNull()?.message ?: "未知错误"}",
+                Toast.LENGTH_SHORT
+            ).show()
+            return false
+        }
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractOriginalIntent(intent: Intent?): Intent? {
+        if (intent == null) return null
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(PrefsKeys.EXTRA_ORIGINAL_INTENT, Intent::class.java)
+            } else {
+                intent.getParcelableExtra(PrefsKeys.EXTRA_ORIGINAL_INTENT)
+            }
+        }.getOrNull()
+    }
+
+    private fun saveDomainRule(
+        host: String,
+        action: RuleAction = RuleAction.DIRECT,
+        browserPackage: String? = null
+    ) {
         val existing = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, ""))
             .filterNot { it.pattern.equals(host, ignoreCase = true) }
             .toMutableList()
-        existing.add(0, DomainRule(pattern = host, action = RuleAction.DIRECT, targetBrowser = browserPackage))
+        existing.add(0, DomainRule(pattern = host, action = action, targetBrowser = browserPackage))
         ConfigStore.putString(this, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing))
-        Toast.makeText(this, "已记住域名 $host 的浏览器规则", Toast.LENGTH_SHORT).show()
+        val tip = if (action == RuleAction.BYPASS) {
+            "已记住域名 $host 自动放行"
+        } else {
+            "已记住域名 $host 的浏览器规则"
+        }
+        Toast.makeText(this, tip, Toast.LENGTH_SHORT).show()
     }
 
     private fun recordCancelLog() {

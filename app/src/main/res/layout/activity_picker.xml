@@ -193,5 +193,18 @@
             android:textSize="12sp"
             android:visibility="gone"
             tools:text="直达规则剥离 Custom Tabs" />
+
+        <Button
+            android:id="@+id/btn_bypass_original"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:stateListAnimator="@null"
+            android:text="按原方式放行"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_secondary_text"
+            android:textSize="13sp"
+            tools:ignore="HardcodedText" />
     </LinearLayout>
 </FrameLayout>
