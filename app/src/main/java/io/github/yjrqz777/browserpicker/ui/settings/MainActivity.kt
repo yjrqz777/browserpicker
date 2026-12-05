@@ -52,6 +52,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
     companion object {
         const val PROJECT_URL = "https://github.com/yjrqz777/browserpicker"
         const val LICENSE_URL = "https://www.apache.org/licenses/LICENSE-2.0"
+        const val AUTHOR_NAME = "YJRQZ777"
     }
 
     private var xposedService: XposedService? = null
@@ -354,6 +355,7 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private fun renderAboutInfo() {
         binding.aboutVersion.text = getString(R.string.about_version_format, currentVersionName())
+        binding.aboutAuthor.text = getString(R.string.about_author_format, AUTHOR_NAME)
         binding.aboutProjectUrl.text = PROJECT_URL
         binding.aboutLicense.setText(R.string.about_license_name)
     }

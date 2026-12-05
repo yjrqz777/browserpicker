@@ -1057,6 +1057,15 @@
                         tools:text="版本 1.0.0" />
 
                     <TextView
+                        android:id="@+id/about_author"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"
+                        tools:text="作者 YJRQZ777" />
+
+                    <TextView
                         android:id="@+id/about_desc"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

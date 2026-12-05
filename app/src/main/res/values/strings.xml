@@ -24,5 +24,6 @@
     <string name="about_hint">点击可打开链接，长按可复制地址</string>
     <string name="about_desc">基于 LSPosed 的网页链接拦截与浏览器选择器模块。点开网页链接时弹出轻量选择悬浮窗，不再被默认浏览器强制接管。</string>
     <string name="about_version_format">版本 %1$s</string>
+    <string name="about_author_format">作者 %1$s</string>
     <string name="about_subtitle">关于 BrowserPicker</string>
 </resources>
