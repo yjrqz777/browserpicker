@@ -5,23 +5,23 @@
     public <init>();
 }
 
--keep class io.yjrqz777.libxposed.browserpicker.xposed.BrowserPickerModule {
+-keep class io.github.yjrqz777.browserpicker.xposed.BrowserPickerModule {
     public <init>();
     *;
 }
 
--keep class io.yjrqz777.libxposed.browserpicker.xposed.SystemServerHook {
+-keep class io.github.yjrqz777.browserpicker.xposed.SystemServerHook {
     *;
 }
 
--keep class io.yjrqz777.libxposed.browserpicker.xposed.HookConfigCache {
+-keep class io.github.yjrqz777.browserpicker.xposed.HookConfigCache {
     *;
 }
 
--keep class io.yjrqz777.libxposed.browserpicker.xposed.HookConfigSnapshot {
+-keep class io.github.yjrqz777.browserpicker.xposed.HookConfigSnapshot {
     *;
 }
 
--keep class io.yjrqz777.libxposed.browserpicker.data.** {
+-keep class io.github.yjrqz777.browserpicker.data.** {
     *;
 }

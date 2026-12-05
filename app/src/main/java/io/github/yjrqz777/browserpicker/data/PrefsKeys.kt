@@ -1,8 +1,8 @@
-package io.yjrqz777.libxposed.browserpicker.data
+package io.github.yjrqz777.browserpicker.data
 
 object PrefsKeys {
-    const val MODULE_PACKAGE = "io.yjrqz777.libxposed.browserpicker"
-    const val PICKER_ACTIVITY_CLASS = "io.yjrqz777.libxposed.browserpicker.ui.picker.PickerActivity"
+    const val MODULE_PACKAGE = "io.github.yjrqz777.browserpicker"
+    const val PICKER_ACTIVITY_CLASS = "io.github.yjrqz777.browserpicker.ui.picker.PickerActivity"
 
     const val PREFS_GROUP = "config"
     const val LOCAL_FALLBACK_PREFS = "browserpicker_local_config"

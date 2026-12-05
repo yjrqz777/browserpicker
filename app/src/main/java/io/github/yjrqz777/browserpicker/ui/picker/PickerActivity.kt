@@ -1,4 +1,4 @@
-package io.yjrqz777.libxposed.browserpicker.ui.picker
+package io.github.yjrqz777.browserpicker.ui.picker
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -15,20 +15,20 @@ import android.view.View
 import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.Toast
-import io.yjrqz777.libxposed.browserpicker.R
-import io.yjrqz777.libxposed.browserpicker.data.BrowserInfo
-import io.yjrqz777.libxposed.browserpicker.data.BrowserScanner
-import io.yjrqz777.libxposed.browserpicker.data.ConfigStore
-import io.yjrqz777.libxposed.browserpicker.data.DomainRule
-import io.yjrqz777.libxposed.browserpicker.data.InterceptLogEntry
-import io.yjrqz777.libxposed.browserpicker.data.InterceptLogStore
-import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
-import io.yjrqz777.libxposed.browserpicker.data.RuleAction
-import io.yjrqz777.libxposed.browserpicker.data.RuleCodec
-import io.yjrqz777.libxposed.browserpicker.data.UrlCleaner
-import io.yjrqz777.libxposed.browserpicker.databinding.ActivityPickerBinding
-import io.yjrqz777.libxposed.browserpicker.databinding.ItemBrowserBinding
-import io.yjrqz777.libxposed.browserpicker.ui.settings.MainActivity
+import io.github.yjrqz777.browserpicker.R
+import io.github.yjrqz777.browserpicker.data.BrowserInfo
+import io.github.yjrqz777.browserpicker.data.BrowserScanner
+import io.github.yjrqz777.browserpicker.data.ConfigStore
+import io.github.yjrqz777.browserpicker.data.DomainRule
+import io.github.yjrqz777.browserpicker.data.InterceptLogEntry
+import io.github.yjrqz777.browserpicker.data.InterceptLogStore
+import io.github.yjrqz777.browserpicker.data.PrefsKeys
+import io.github.yjrqz777.browserpicker.data.RuleAction
+import io.github.yjrqz777.browserpicker.data.RuleCodec
+import io.github.yjrqz777.browserpicker.data.UrlCleaner
+import io.github.yjrqz777.browserpicker.databinding.ActivityPickerBinding
+import io.github.yjrqz777.browserpicker.databinding.ItemBrowserBinding
+import io.github.yjrqz777.browserpicker.ui.settings.MainActivity
 
 @SuppressLint("SetTextI18n")
 class PickerActivity : Activity() {

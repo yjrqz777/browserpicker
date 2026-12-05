@@ -3,12 +3,12 @@ plugins {
 }
 
 android {
-    namespace = "io.yjrqz777.libxposed.browserpicker"
+    namespace = "io.github.yjrqz777.browserpicker"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "io.yjrqz777.libxposed.browserpicker"
+        applicationId = "io.github.yjrqz777.browserpicker"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

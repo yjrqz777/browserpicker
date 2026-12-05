@@ -1,7 +1,7 @@
 # BrowserPicker LSPosed 模块开发计划
 
 > 目标设备：小米 15（HyperOS 4）  
-> 目标工程：`io.yjrqz777.libxposed.browserpicker`（基于 `libxposed` 现代 API 模板）
+> 目标工程：`io.github.yjrqz777.browserpicker`（基于 `libxposed` 现代 API 模板）
 
 ---
 
@@ -37,7 +37,7 @@
 | :--- | :--- | :--- |
 | 构建配置 | AGP `9.2.1`，`compileSdk = 37`，`minSdk = 26`，Java 21 | 与真机 API 37 一致，后续按需添加轻量 UI 依赖 |
 | Xposed API | `libxposed:api:102.0.0`、`libxposed:service:102.0.0`（`minApiVersion=101`, `targetApiVersion=102`） | 与真机 LSPosed 2.0.2 匹配 |
-| 包名不一致 | `app/build.gradle.kts` 中 `namespace` 为 `io.yjrqz777.libxposed.browserpicker`，但源码包名仍为 `io.github.libxposed.example` | 统一迁移为 `io.yjrqz777.libxposed.browserpicker`，删除冗余的 `ModuleMain.java` |
+| 包名不一致 | `app/build.gradle.kts` 中 `namespace` 为 `io.github.yjrqz777.browserpicker`，但源码包名仍为 `io.github.libxposed.example` | 统一迁移为 `io.github.yjrqz777.browserpicker`，删除冗余的 `ModuleMain.java` |
 | 作用域配置 | `scope.list` 当前为 `com.android.settings` | 修改为系统框架作用域（`system`） |
 
 ---
@@ -127,7 +127,7 @@
 ### 4.2 防死循环机制（关键）
 
 必须严格防止“选择浏览器后再次被拦截”或“浏览器内部打开新页面被拦截”：
-- **本模块派发放行**：在 `system_server` 中校验 `callingPackage == "io.yjrqz777.libxposed.browserpicker"`（由系统服务端校验调用者身份，不可伪造），直接放行。
+- **本模块派发放行**：在 `system_server` 中校验 `callingPackage == "io.github.yjrqz777.browserpicker"`（由系统服务端校验调用者身份，不可伪造），直接放行。
 - **浏览器内部自跳放行**：当 `callingPackage == targetPackage`（例如 Chrome 内部打开标签页、设置页、登录回调等）时直接放行。
 - **特殊场景白名单**：如 OAuth 授权回调、系统 WebView 组件、支付跳转等可配置来源包名放行。
 
@@ -177,7 +177,7 @@
 
 ## 6. 计划代码结构
 
-包名统一为：`io.yjrqz777.libxposed.browserpicker`
+包名统一为：`io.github.yjrqz777.browserpicker`
 
 ```text
 app/src/main/
@@ -215,14 +215,14 @@ app/src/main/
 3. [ ] 首次安装新包名并勾选“系统框架”重启一次，确认 `onSystemServerStarting` 日志与 `RemotePreferences` 通道正常。
 
 ### 阶段 1：工程整理与配置通道搭建
-1. 统一包名至 `io.yjrqz777.libxposed.browserpicker`，清理 Demo 遗留代码（删除 `ModuleMain.java` 等）。
+1. 统一包名至 `io.github.yjrqz777.browserpicker`，清理 Demo 遗留代码（删除 `ModuleMain.java` 等）。
 2. 补齐 `AndroidManifest.xml` 中 `<queries>`（用于 Android 11+ 查询所有支持 `http`/`https` 的浏览器）。
 3. 实现 `PrefsKeys`、`HookConfigCache` 与基础 `MainActivity`（显示激活状态、全局总开关、已扫描到的浏览器列表），验证 `RemotePreferences` 双向实时同步。
 
 ### 阶段 2：`PickerActivity` 实现与独立联调
 1. 实现 `BrowserScanner` 扫描手机上所有浏览器，过滤自身包名。
 2. 实现透明底部弹窗 `PickerActivity`（优先保证冷启动速度，轻量原生 View 或精简布局，做到点击后毫秒级弹出）。
-3. 使用 `adb shell am start -n io.yjrqz777.libxposed.browserpicker/.ui.picker.PickerActivity -a android.intent.action.VIEW -d "https://example.com"` 独立测试选择跳转、复制链接与取消返回。
+3. 使用 `adb shell am start -n io.github.yjrqz777.browserpicker/.ui.picker.PickerActivity -a android.intent.action.VIEW -d "https://example.com"` 独立测试选择跳转、复制链接与取消返回。
 
 ### 阶段 3：`system_server` 核心拦截 Hook 与实机联调
 1. 编写纯逻辑 `InterceptDecision` 及对应 JUnit 单元测试（覆盖普通链接、App Links、浏览器内跳转、本模块派发、Custom Tabs、黑/白名单）。

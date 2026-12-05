@@ -1,4 +1,4 @@
-package io.yjrqz777.libxposed.browserpicker.data
+package io.github.yjrqz777.browserpicker.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

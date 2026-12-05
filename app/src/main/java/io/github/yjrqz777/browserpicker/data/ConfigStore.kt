@@ -1,8 +1,8 @@
-package io.yjrqz777.libxposed.browserpicker.data
+package io.github.yjrqz777.browserpicker.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import io.yjrqz777.libxposed.browserpicker.App
+import io.github.yjrqz777.browserpicker.App
 
 /**
  * 统一双写存储：写入时同步落盘到 RemotePreferences 与本地镜像，

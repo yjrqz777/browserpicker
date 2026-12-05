@@ -1,12 +1,12 @@
-package io.yjrqz777.libxposed.browserpicker
+package io.github.yjrqz777.browserpicker
 
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
-import io.yjrqz777.libxposed.browserpicker.data.ConfigStore
-import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
+import io.github.yjrqz777.browserpicker.data.ConfigStore
+import io.github.yjrqz777.browserpicker.data.PrefsKeys
 import java.util.concurrent.CopyOnWriteArraySet
 
 class App : Application(), XposedServiceHelper.OnServiceListener {

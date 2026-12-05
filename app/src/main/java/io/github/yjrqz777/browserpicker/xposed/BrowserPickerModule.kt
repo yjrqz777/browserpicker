@@ -1,9 +1,9 @@
-package io.yjrqz777.libxposed.browserpicker.xposed
+package io.github.yjrqz777.browserpicker.xposed
 
 import android.util.Log
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
-import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
+import io.github.yjrqz777.browserpicker.data.PrefsKeys
 
 class BrowserPickerModule : XposedModule() {
 

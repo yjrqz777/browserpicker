@@ -1,4 +1,4 @@
-package io.yjrqz777.libxposed.browserpicker.data
+package io.github.yjrqz777.browserpicker.data
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets

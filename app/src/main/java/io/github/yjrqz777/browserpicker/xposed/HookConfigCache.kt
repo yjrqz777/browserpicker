@@ -1,10 +1,10 @@
-package io.yjrqz777.libxposed.browserpicker.xposed
+package io.github.yjrqz777.browserpicker.xposed
 
 import android.content.SharedPreferences
-import io.yjrqz777.libxposed.browserpicker.data.AppRule
-import io.yjrqz777.libxposed.browserpicker.data.DomainRule
-import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
-import io.yjrqz777.libxposed.browserpicker.data.RuleCodec
+import io.github.yjrqz777.browserpicker.data.AppRule
+import io.github.yjrqz777.browserpicker.data.DomainRule
+import io.github.yjrqz777.browserpicker.data.PrefsKeys
+import io.github.yjrqz777.browserpicker.data.RuleCodec
 
 data class HookConfigSnapshot(
     val moduleEnabled: Boolean = PrefsKeys.DEFAULT_MODULE_ENABLED,

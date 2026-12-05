@@ -1,4 +1,4 @@
-package io.yjrqz777.libxposed.browserpicker.data
+package io.github.yjrqz777.browserpicker.data
 
 import android.content.Context
 import android.content.Intent

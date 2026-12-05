@@ -125,3 +125,13 @@
 - **悬浮窗放行交互（`activity_picker.xml`、`PickerActivity.kt`）**
   - 悬浮窗底部新增「放行（按原方式：...）」按钮，点击后按原 Intent -> 原组件 -> 原目标包名 -> 系统默认方式的顺序无循环放行。
   - 若勾选了「记住此域名」再点击放行，将自动为该域名保存 `BYPASS`（自动放行）规则，并写入拦截日志。
+
+---
+
+## 工程重构：包名统一变更为 `io.github.yjrqz777.browserpicker`
+
+### 变更内容
+- `app/build.gradle.kts`：`namespace` 与 `applicationId` 修改为 `io.github.yjrqz777.browserpicker`。
+- `app/proguard-rules.pro` 与 `app/src/main/resources/META-INF/xposed/java_init.list`：同步更新保留规则与 Xposed 入口类路径。
+- `app/src/main/java` 与 `app/src/test/java`：全部源码与测试目录迁移至 `io/github/yjrqz777/browserpicker`，同步更新包声明、导包及 `PrefsKeys` 中的模块包名与 `PickerActivity` 类名常量。
+- `docs/PLAN.md`：同步更新目标包名引用。

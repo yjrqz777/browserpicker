@@ -1,4 +1,4 @@
-package io.yjrqz777.libxposed.browserpicker.xposed
+package io.github.yjrqz777.browserpicker.xposed
 
 import android.content.ComponentName
 import android.content.Context
@@ -12,8 +12,8 @@ import android.os.Process
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
-import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
-import io.yjrqz777.libxposed.browserpicker.data.UrlCleaner
+import io.github.yjrqz777.browserpicker.data.PrefsKeys
+import io.github.yjrqz777.browserpicker.data.UrlCleaner
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Locale
