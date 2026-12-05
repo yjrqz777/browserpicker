@@ -210,3 +210,14 @@
   - 新增关于页相关文案：按钮、标签、协议名、说明与版本格式。
 - **作者信息**
   - 关于页在版本号下方新增「作者 YJRQZ777」，作者名常量集中在 `MainActivity.AUTHOR_NAME`。
+
+---
+
+## 发布签名配置与密钥保护
+
+### 变更内容
+- **正式签名配置（`app/build.gradle.kts`）**
+  - 从 `local.properties` 读取 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD` 四项配置。
+  - 四项配置齐全时创建名为 `release` 的签名配置并用于 Release 构建；未配置时自动回退调试签名，保证本地仍可直接出包，不再写死调试签名。
+- **密钥文件保护（`.gitignore`）**
+  - 新增忽略规则：`*.jks`、`*.keystore`、`*.p12`、`/keystore/`、`/keys/`，避免签名文件被误提交。

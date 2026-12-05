@@ -1,6 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.agp.app)
 }
+
+val releaseKeystoreProps = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+val hasReleaseKeystore = !releaseKeystoreProps.getProperty("RELEASE_STORE_FILE").isNullOrBlank()
 
 android {
     namespace = "io.github.yjrqz777.browserpicker"
@@ -15,12 +26,31 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(
+                    releaseKeystoreProps.getProperty("RELEASE_STORE_FILE")
+                )
+                storePassword = releaseKeystoreProps.getProperty("RELEASE_STORE_PASSWORD")
+                keyAlias = releaseKeystoreProps.getProperty("RELEASE_KEY_ALIAS")
+                keyPassword = releaseKeystoreProps.getProperty("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles("proguard-rules.pro")
-            signingConfig = signingConfigs["debug"]
+            // 在 local.properties 配置了正式签名时使用自己的 keystore；
+            // 未配置时回退调试签名，保证本地仍可直接出包
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

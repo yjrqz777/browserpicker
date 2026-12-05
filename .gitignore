@@ -5,3 +5,10 @@
 /captures
 /local.properties
 build
+
+# 签名文件与证书，禁止提交
+*.jks
+*.keystore
+*.p12
+/keystore/
+/keys/
