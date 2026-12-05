@@ -180,3 +180,15 @@
   - 日志从主页卡片迁出为独立标签页，容量提示与条数统计独立展示，支持刷新与清空。
 - **文档同步**
   - `docs/PLAN_V2.md` 追加实施状态说明。
+
+---
+
+## 应用图标
+
+### 变更内容
+- **图标资源（`drawable/ic_launcher_foreground.xml`、`mipmap-anydpi-v26/ic_launcher.xml`、`mipmap-anydpi-v26/ic_launcher_round.xml`）**
+  - 依据 `docs/browserpicker.svg` 转换为 Android 矢量前景层：浏览器窗口、三色控制点、页面占位条与右下角双向选择箭头全部按原图坐标还原。
+  - 采用自适应图标结构：背景使用纯色 `#2F7CF6`，前景内容整体缩放至 0.86 倍并居中，避免圆形遮罩裁掉窗口四角。
+- **资源与清单**
+  - `res/values/colors.xml` 新增 `ic_launcher_background`。
+  - `AndroidManifest.xml` 的 `<application>` 增加 `android:icon` 与 `android:roundIcon`，并移除临时用于跳过图标检查的 `tools:ignore="MissingApplicationIcon"`。
