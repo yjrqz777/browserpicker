@@ -3,15 +3,16 @@ plugins {
 }
 
 android {
-    namespace = "io.github.libxposed.example"
+    namespace = "io.yjrqz777.libxposed.browserpicker"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
+        applicationId = "io.yjrqz777.libxposed.browserpicker"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
     }
 
     buildTypes {
@@ -48,4 +49,5 @@ android {
 dependencies {
     compileOnly(libs.libxposed.api)
     implementation(libs.libxposed.service)
+    testImplementation(libs.junit)
 }

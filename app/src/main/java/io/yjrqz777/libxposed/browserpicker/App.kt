@@ -1,20 +1,21 @@
-package io.github.libxposed.example
+package io.yjrqz777.libxposed.browserpicker
 
 import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
+import io.yjrqz777.libxposed.browserpicker.data.PrefsKeys
 import java.util.concurrent.CopyOnWriteArraySet
-import kotlin.concurrent.Volatile
 
 class App : Application(), XposedServiceHelper.OnServiceListener {
 
-
     companion object {
         @Volatile
-        var mService: XposedService? = null
+        var xposedService: XposedService? = null
             private set
-        private val serviceStateListeners =
-            CopyOnWriteArraySet<ServiceStateListener>()
+
+        private val serviceStateListeners = CopyOnWriteArraySet<ServiceStateListener>()
 
         private fun dispatchServiceState(
             listener: ServiceStateListener,
@@ -31,13 +32,25 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
         ) {
             serviceStateListeners.add(listener)
             if (notifyImmediately) {
-                dispatchServiceState(listener, mService)
+                dispatchServiceState(listener, xposedService)
             }
         }
 
         fun removeServiceStateListener(listener: ServiceStateListener) {
             serviceStateListeners.remove(listener)
         }
+
+        fun getConfigPreferences(context: Context): SharedPreferences {
+            val remote = runCatching {
+                xposedService?.getRemotePreferences(PrefsKeys.PREFS_GROUP)
+            }.getOrNull()
+            return remote ?: context.applicationContext.getSharedPreferences(
+                PrefsKeys.LOCAL_FALLBACK_PREFS,
+                Context.MODE_PRIVATE
+            )
+        }
+
+        fun isRemoteConfigAvailable(): Boolean = xposedService != null
     }
 
     private fun notifyServiceStateChanged(service: XposedService?) {
@@ -56,12 +69,12 @@ class App : Application(), XposedServiceHelper.OnServiceListener {
     }
 
     override fun onServiceBind(service: XposedService) {
-        mService = service
-        notifyServiceStateChanged(mService)
+        xposedService = service
+        notifyServiceStateChanged(service)
     }
 
     override fun onServiceDied(service: XposedService) {
-        mService = null
-        notifyServiceStateChanged(mService)
+        xposedService = null
+        notifyServiceStateChanged(null)
     }
 }
