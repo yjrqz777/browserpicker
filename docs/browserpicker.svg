@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  
+  <rect width="108" height="108" rx="24" fill="#2F7CF6" />
+
+  
+  <rect x="25" y="33" width="45" height="43" rx="9" fill="#1E40AF" opacity="0.25" />
+
+  
+  <g>
+    <rect x="25" y="30" width="45" height="43" rx="9" fill="#FFFFFF" stroke="#2D3748" stroke-width="3.8" />
+    <line x1="25" y1="43" x2="70" y2="43" stroke="#2D3748" stroke-width="3.2" />
+    <circle cx="33" cy="36.5" r="2" fill="#FF6B35" />
+    <circle cx="39.5" cy="36.5" r="2" fill="#F6AD55" />
+    <circle cx="46" cy="36.5" r="2" fill="#48BB78" />
+    <rect x="33" y="51" width="19" height="4" rx="2" fill="#CBD5E1" />
+    <rect x="33" y="59" width="14" height="4" rx="2" fill="#CBD5E1" />
+  </g>
+
+  
+  <g>
+    <circle cx="68" cy="65" r="14.1" fill="#2D3748" stroke="#2F7CF6" stroke-width="0.8" />
+    <g fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 68 73 L 68 66.5 C 68 63.5 64.5 62.5 61 59" stroke="#93C5FD" />
+      <path d="M 61 63.2 L 61 59 L 65.2 59" stroke="#93C5FD" />
+      <path d="M 68 73 L 68 66.5 C 68 63.5 71.5 62.5 75 59" stroke="#FFFFFF" />
+      <path d="M 70.8 59 L 75 59 L 75 63.2" stroke="#FFFFFF" />
+    </g>
+  </g>
+</svg>
