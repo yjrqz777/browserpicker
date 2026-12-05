@@ -16,4 +16,13 @@
     <string name="btn_confirm">确定</string>
     <string name="btn_add">添加</string>
     <string name="btn_clear">清空</string>
+    <string name="btn_about">关于</string>
+    <string name="btn_back">返回</string>
+    <string name="about_project_label">项目地址</string>
+    <string name="about_license_label">开源协议</string>
+    <string name="about_license_name">Apache License 2.0</string>
+    <string name="about_hint">点击可打开链接，长按可复制地址</string>
+    <string name="about_desc">基于 LSPosed 的网页链接拦截与浏览器选择器模块。点开网页链接时弹出轻量选择悬浮窗，不再被默认浏览器强制接管。</string>
+    <string name="about_version_format">版本 %1$s</string>
+    <string name="about_subtitle">关于 BrowserPicker</string>
 </resources>

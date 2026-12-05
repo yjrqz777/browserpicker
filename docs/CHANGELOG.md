@@ -192,3 +192,19 @@
 - **资源与清单**
   - `res/values/colors.xml` 新增 `ic_launcher_background`。
   - `AndroidManifest.xml` 的 `<application>` 增加 `android:icon` 与 `android:roundIcon`，并移除临时用于跳过图标检查的 `tools:ignore="MissingApplicationIcon"`。
+
+---
+
+## 顶部「关于」页面
+
+### 变更内容
+- **顶部入口（`activity_main.xml`、`MainActivity.kt`）**
+  - 顶部标题栏右侧新增「关于」按钮，位于页面标题旁；点击后进入独立的关于页面，按钮同步变为「返回」。
+  - 关于页展示时隐藏三栏内容但保留底部导航，返回后回到进入前的标签页。
+- **关于页内容**
+  - 应用图标、应用名与动态读取的版本号（来自 `PackageInfo`）。
+  - 项目地址：`https://github.com/yjrqz777/browserpicker`，点击用浏览器打开，长按复制。
+  - 开源协议：Apache License 2.0，点击打开协议原文，长按复制链接。
+  - 模块用途说明与操作提示。
+- **字符串资源（`res/values/strings.xml`）**
+  - 新增关于页相关文案：按钮、标签、协议名、说明与版本格式。

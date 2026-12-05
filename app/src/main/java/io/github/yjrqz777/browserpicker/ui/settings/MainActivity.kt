@@ -49,11 +49,17 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private enum class Tab { HOME, PORTAL, LOGS }
 
+    companion object {
+        const val PROJECT_URL = "https://github.com/yjrqz777/browserpicker"
+        const val LICENSE_URL = "https://www.apache.org/licenses/LICENSE-2.0"
+    }
+
     private var xposedService: XposedService? = null
     private lateinit var binding: ActivityMainBinding
     private var updatingSwitches = false
     private var scannedBrowsers: List<BrowserInfo> = emptyList()
     private var currentTab = Tab.HOME
+    private var showingAbout = false
 
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
@@ -167,6 +173,20 @@ class MainActivity : Activity(), App.ServiceStateListener {
         binding.navPortal.setOnClickListener { selectTab(Tab.PORTAL) }
         binding.navLogs.setOnClickListener { selectTab(Tab.LOGS) }
 
+        binding.btnAbout.setOnClickListener {
+            if (showingAbout) closeAboutPage() else showAboutPage()
+        }
+        binding.rowProjectUrl.setOnClickListener { openExternalUrl(PROJECT_URL) }
+        binding.rowProjectUrl.setOnLongClickListener {
+            copyToClipboard(PROJECT_URL, "项目地址已复制")
+            true
+        }
+        binding.rowLicense.setOnClickListener { openExternalUrl(LICENSE_URL) }
+        binding.rowLicense.setOnLongClickListener {
+            copyToClipboard(LICENSE_URL, "开源协议链接已复制")
+            true
+        }
+
         binding.btnRequestScope.setOnClickListener {
             val service = xposedService
             if (service == null) {
@@ -266,6 +286,9 @@ class MainActivity : Activity(), App.ServiceStateListener {
 
     private fun selectTab(tab: Tab) {
         currentTab = tab
+        showingAbout = false
+        binding.btnAbout.setText(R.string.btn_about)
+        binding.pageAboutScroll.visibility = View.GONE
         binding.pageHomeScroll.visibility = if (tab == Tab.HOME) View.VISIBLE else View.GONE
         binding.pagePortalScroll.visibility = if (tab == Tab.PORTAL) View.VISIBLE else View.GONE
         binding.pageLogsScroll.visibility = if (tab == Tab.LOGS) View.VISIBLE else View.GONE
@@ -308,6 +331,57 @@ class MainActivity : Activity(), App.ServiceStateListener {
         icon.setColorFilter(if (selected) accentColor else secondaryColor)
         label.setTextColor(if (selected) accentColor else secondaryColor)
         label.alpha = if (selected) 1f else 0.85f
+    }
+
+    // ---------------- 关于页面 ----------------
+
+    private fun showAboutPage() {
+        showingAbout = true
+        binding.pageHomeScroll.visibility = View.GONE
+        binding.pagePortalScroll.visibility = View.GONE
+        binding.pageLogsScroll.visibility = View.GONE
+        binding.pageAboutScroll.visibility = View.VISIBLE
+        binding.btnAbout.setText(R.string.btn_back)
+        binding.topSubtitle.setText(R.string.about_subtitle)
+        renderAboutInfo()
+    }
+
+    private fun closeAboutPage() {
+        showingAbout = false
+        binding.pageAboutScroll.visibility = View.GONE
+        selectTab(currentTab)
+    }
+
+    private fun renderAboutInfo() {
+        binding.aboutVersion.text = getString(R.string.about_version_format, currentVersionName())
+        binding.aboutProjectUrl.text = PROJECT_URL
+        binding.aboutLicense.setText(R.string.about_license_name)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentVersionName(): String {
+        return runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty().ifEmpty { "1.0.0" }
+    }
+
+    private fun openExternalUrl(url: String) {
+        val result = runCatching {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }
+        if (result.isFailure) {
+            Toast.makeText(this, "无法打开链接：$url", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun copyToClipboard(text: String, toastText: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("text", text))
+        Toast.makeText(this, toastText, Toast.LENGTH_SHORT).show()
     }
 
     private fun refreshAllSections() {
