@@ -153,6 +153,8 @@
 
 ## 构建与测试
 
+在 Android Studio 中同步 Gradle 后构建 Release APK，或运行 `.\gradlew.bat :app:assembleRelease`。文件名自动跟随 `versionName`，例如 `BrowserPicker-v1.1.0.apk`。默认输出目录为 `app/build/outputs/apk/release/`。Debug 和预览包仍为 `app-debug.apk`。
+
 编译 Debug 包：
 
 ```

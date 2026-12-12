@@ -4,6 +4,10 @@
 
 ---
 
+## 未发布
+
+- **构建**：Release APK 按 `BrowserPicker-v<versionName>.apk` 命名，Debug 和预览包文件名不变。
+
 ## 1.1.0（2026-12-12，versionCode 2）
 
 ### 选择窗应用直达与紧凑排列

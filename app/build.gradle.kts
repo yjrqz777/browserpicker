@@ -86,6 +86,12 @@ android {
     }
 }
 
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    variant.outputs.forEach { output ->
+        output.outputFileName.set(output.versionName.map { "BrowserPicker-v$it.apk" })
+    }
+}
+
 if (uiPreview) {
     androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) {
         it.packaging.resources.merges.set(emptySet())
