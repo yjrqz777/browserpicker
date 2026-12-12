@@ -42,27 +42,27 @@
 
 ## 效果展示
 
-以下截图来自早期版本。当前版本的浏览器管理、传送门和选择窗布局已有调整。
+以下是 BrowserPicker 1.1.0 的真机截图。普通网页可直接选择浏览器；遇到已安装应用支持的链接，还可以跳过浏览器，直接用对应应用打开。
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/img/效果图.jpg" width="250" alt="点开链接弹出浏览器选择悬浮窗" /><br />
-      <sub>点开链接弹出轻量选择悬浮窗</sub>
+      <img src="docs/img/picker-web.png" width="340" alt="普通网页的浏览器选择窗" /><br />
+      <sub>普通网页：选择浏览器，或记住该域名的打开方式</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/img/本页面的两个悬浮窗可以拦截.png" width="250" alt="系统打开链接菜单同样被接管" /><br />
-      <sub>系统的「打开链接」菜单同样被接管</sub>
+      <img src="docs/img/picker-app.png" width="340" alt="视频链接选择窗，浏览器上方显示直接用哔哩哔哩打开" /><br />
+      <sub>应用直达：直接打开哔哩哔哩，也可继续选择浏览器</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/img/主页设置.jpg" width="250" alt="主页设置" /><br />
-      <sub>主页：模块状态、核心开关、浏览器与规则管理</sub>
+      <img src="docs/img/settings-home.png" width="340" alt="主页的模块状态、主题切换按钮和核心设置" /><br />
+      <sub>主页：查看模块状态，调整拦截设置</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/img/传送门设置.jpg" width="250" alt="传送门设置" /><br />
-      <sub>传送门：独立策略与带图标的直达浏览器</sub>
+      <img src="docs/img/settings-portal.png" width="340" alt="小米传送门的打开方式和直达浏览器列表" /><br />
+      <sub>小米传送门：单独设置链接的打开方式</sub>
     </td>
   </tr>
 </table>
