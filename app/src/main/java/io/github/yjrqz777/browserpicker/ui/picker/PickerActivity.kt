@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.WindowInsets
-import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -24,12 +23,14 @@ import io.github.yjrqz777.browserpicker.data.ConfigStore
 import io.github.yjrqz777.browserpicker.data.DomainRule
 import io.github.yjrqz777.browserpicker.data.InterceptLogEntry
 import io.github.yjrqz777.browserpicker.data.InterceptLogStore
+import io.github.yjrqz777.browserpicker.data.LinkApp
 import io.github.yjrqz777.browserpicker.data.PrefsKeys
 import io.github.yjrqz777.browserpicker.data.RuleAction
 import io.github.yjrqz777.browserpicker.data.RuleCodec
 import io.github.yjrqz777.browserpicker.data.UrlCleaner
 import io.github.yjrqz777.browserpicker.databinding.ActivityPickerBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemBrowserBinding
+import io.github.yjrqz777.browserpicker.databinding.ItemLinkAppBinding
 import io.github.yjrqz777.browserpicker.ui.ThemedActivity
 import io.github.yjrqz777.browserpicker.ui.settings.MainActivity
 import java.util.concurrent.Future
@@ -39,6 +40,7 @@ class PickerActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityPickerBinding
     private var scanTask: Future<*>? = null
+    private var linkTask: Future<*>? = null
     private var currentUrl: String = ""
     private var callingPackageName: String = ""
     private var originalTargetPackage: String = ""
@@ -127,6 +129,7 @@ class PickerActivity : ThemedActivity() {
 
     override fun onDestroy() {
         scanTask?.cancel(false)
+        linkTask?.cancel(false)
         super.onDestroy()
     }
 
@@ -236,6 +239,7 @@ class PickerActivity : ThemedActivity() {
     }
 
     private fun updateUrlDisplay() {
+        refreshLinkApps()
         binding.pickerUrl.text = currentUrl
         binding.pickerUrl.contentDescription = "编辑链接，$currentUrl"
         val host = UrlCleaner.extractHost(currentUrl)
@@ -246,6 +250,41 @@ class PickerActivity : ThemedActivity() {
             binding.checkRememberDomain.visibility = View.GONE
             binding.checkRememberDomain.isChecked = false
         }
+    }
+
+    private fun refreshLinkApps() {
+        val url = currentUrl
+        val container = binding.linkApps
+        linkTask?.cancel(false)
+        container.removeAllViews()
+        container.visibility = View.GONE
+        linkTask = BrowserScanner.scanLinkAppsAsync(this, url) { apps ->
+            if (isFinishing || isDestroyed || url != currentUrl) return@scanLinkAppsAsync
+            container.removeAllViews()
+            for (app in apps) {
+                val button = ItemLinkAppBinding.inflate(layoutInflater, container, true).root
+                button.text = getString(R.string.open_link_app, app.label)
+                button.tooltipText = app.packageName
+                val size = (28 * resources.displayMetrics.density).toInt()
+                app.icon?.setBounds(0, 0, size, size)
+                button.setCompoundDrawablesRelative(app.icon, null, null, null)
+                button.setOnClickListener { openLinkApp(app) }
+            }
+            container.visibility = if (apps.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun openLinkApp(app: LinkApp) {
+        val target = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl).normalizeScheme())
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .setClassName(app.packageName, app.activityName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = runCatching { startActivity(target) }.isSuccess
+        if (!launched) {
+            Toast.makeText(this, getString(R.string.open_link_app_failed, app.label), Toast.LENGTH_SHORT).show()
+        }
+        // 直达仅对这一次有效，不把普通应用写成域名默认浏览器。
+        recordLaunch(app.packageName, launched, "link_app")
     }
 
     private fun showEditUrlDialog() {
@@ -286,17 +325,26 @@ class PickerActivity : ThemedActivity() {
         }
         binding.browserStatus.visibility = View.GONE
         binding.browserGridContainer.visibility = View.VISIBLE
-        val widthDp = (resources.configuration.screenWidthDp - 32).coerceAtMost(360) - 32
-        val cellDp = 76 * resources.configuration.fontScale.coerceAtLeast(1f)
-        val maxColumns = (widthDp / cellDp).toInt().coerceIn(1, 4)
+        val grid = binding.browserGridContainer
+        grid.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft && right > left) {
+                renderGrid(browsers, right - left)
+            }
+        }
+        if (grid.width > 0) renderGrid(browsers, grid.width)
+    }
+
+    private fun renderGrid(browsers: List<BrowserInfo>, width: Int) {
+        val density = resources.displayMetrics.density
+        val fontScale = resources.configuration.fontScale.coerceAtLeast(1f)
+        val maxColumns = BrowserOrdering.gridColumns(width / density, fontScale)
         val sizes = BrowserOrdering.gridRowSizes(browsers.size, maxColumns)
+        val cellWidth = minOf(width / sizes.first(), (72 * density * fontScale).toInt())
+        binding.browserGridContainer.removeAllViews()
         val iterator = browsers.iterator()
         for (size in sizes) {
-            val row = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                weightSum = sizes.first().toFloat()
-            }
-            binding.browserGridContainer.addView(row)
+            val row = LinearLayout(this)
+            binding.browserGridContainer.addView(row, cellWidth * size, LinearLayout.LayoutParams.WRAP_CONTENT)
             repeat(size) {
                 val browser = iterator.next()
                 val item = ItemBrowserBinding.inflate(layoutInflater, row, true)
@@ -327,21 +375,21 @@ class PickerActivity : ThemedActivity() {
             )
         }
 
+        recordLaunch(browser.packageName, launched, decisionReason.ifEmpty { "picker_launch" })
+    }
+
+    private fun recordLaunch(targetPackage: String, launched: Boolean, reason: String) {
         InterceptLogStore.append(
             this,
             InterceptLogEntry(
                 timestampMs = System.currentTimeMillis(),
                 callingPackage = callingPackageName.ifEmpty { "manual" },
                 originalTargetPackage = originalTargetPackage.ifEmpty { "unknown" },
-                selectedBrowser = browser.packageName,
+                selectedBrowser = targetPackage,
                 url = currentUrl,
                 isCustomTab = isCustomTab,
                 sourceUserId = sourceUserId,
-                note = if (launched) {
-                    decisionReason.ifEmpty { "picker_launch" }
-                } else {
-                    "launch_failed"
-                }
+                note = if (launched) reason else "launch_failed"
             )
         )
         if (launched) finish()

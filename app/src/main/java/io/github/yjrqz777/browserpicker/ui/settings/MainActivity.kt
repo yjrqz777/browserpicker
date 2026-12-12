@@ -483,7 +483,7 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
     private fun currentVersionName(): String {
         return runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull().orEmpty().ifEmpty { "1.0.0" }
+        }.getOrNull().orEmpty().ifEmpty { "1.1.0" }
     }
 
     private fun openExternalUrl(url: String) {

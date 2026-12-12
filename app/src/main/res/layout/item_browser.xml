@@ -8,15 +8,13 @@
     android:focusable="true"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:paddingStart="4dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="8dp">
+    android:paddingHorizontal="2dp"
+    android:paddingVertical="5dp">
 
     <ImageView
         android:id="@+id/browser_icon"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:contentDescription="@null"
         android:scaleType="fitCenter" />
 
@@ -24,7 +22,7 @@
         android:id="@+id/browser_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"

@@ -45,6 +45,55 @@ object BrowserScanner {
         }
     }
 
+    internal fun scanLinkAppsAsync(
+        context: Context,
+        url: String,
+        onLoaded: (List<LinkApp>) -> Unit
+    ): Future<*> {
+        val app = context.applicationContext
+        return worker.submit {
+            val apps = runCatching { findLinkApps(app, Uri.parse(url).normalizeScheme()) }
+                .getOrDefault(emptyList())
+            mainThread.post { onLoaded(apps) }
+        }
+    }
+
+    private fun findLinkApps(context: Context, uri: Uri): List<LinkApp> {
+        val host = uri.host ?: return emptyList()
+        if (uri.userInfo != null || uri.scheme !in setOf("http", "https")) return emptyList()
+        val pm = context.packageManager
+        val settings = selection(context)
+        val excluded = EXCLUDED_PACKAGES + context.packageName + settings.hidden + settings.extras +
+            PrefsKeys.BUILTIN_KNOWN_BROWSERS + BrowserDiscovery.declaredPackages(pm)
+        val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        // 用户主动选择直达，不要求应用已经是系统默认处理器。
+        val flags = PackageManager.MATCH_ALL or PackageManager.GET_RESOLVED_FILTER
+        val candidates = queryActivitiesCompat(pm, intent, flags)
+        val hint = linkPackageHint(host)
+        val extra = if (hint != null && hint !in excluded && candidates.none { it.activityInfo?.packageName == hint }) {
+            queryActivitiesCompat(pm, Intent(intent).setPackage(hint), flags)
+        } else emptyList()
+        return (candidates + extra).asSequence().filter { info ->
+            val activity = info.activityInfo ?: return@filter false
+            val filter = info.filter ?: return@filter false
+            if (!activity.exported || !activity.enabled || activity.packageName in excluded ||
+                !activity.permission.isNullOrEmpty() || PrefsKeys.SYSTEM_RESOLVER_ACTIVITY_KEYWORDS.any {
+                    activity.name.contains(it, ignoreCase = true)
+                }
+            ) return@filter false
+            // 系统已按完整 URI（含路径）匹配，再核对命中的是具体域名，而不是裸 *。
+            (0 until filter.countDataAuthorities()).any { index ->
+                val authority = filter.getDataAuthority(index)
+                matchesAppHost(host, authority.host) && authority.match(uri) >= 0
+            }
+        }.distinctBy { it.activityInfo.packageName }.map { info ->
+            val activity = info.activityInfo
+            val app = activity.applicationInfo
+            val label = app.loadLabel(pm).toString().lineSequence().first().trim().ifBlank { activity.packageName }
+            LinkApp(activity.packageName, activity.name, label, runCatching { app.loadIcon(pm) }.getOrNull())
+        }.toList()
+    }
+
     private fun scanAllBrowsers(
         context: Context,
         customOrder: List<String>,
@@ -119,15 +168,17 @@ object BrowserScanner {
     }
 
     @Suppress("DEPRECATION")
-    private fun queryActivitiesCompat(pm: PackageManager, intent: Intent): List<ResolveInfo> {
+    private fun queryActivitiesCompat(
+        pm: PackageManager, intent: Intent, flags: Int = PackageManager.MATCH_ALL
+    ): List<ResolveInfo> {
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.queryIntentActivities(
                     intent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
+                    PackageManager.ResolveInfoFlags.of(flags.toLong())
                 )
             } else {
-                pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+                pm.queryIntentActivities(intent, flags)
             }
         }.getOrDefault(emptyList())
     }

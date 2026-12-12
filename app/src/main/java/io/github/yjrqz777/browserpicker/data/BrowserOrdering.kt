@@ -10,6 +10,9 @@ package io.github.yjrqz777.browserpicker.data
  */
 object BrowserOrdering {
 
+    fun gridColumns(widthDp: Float, fontScale: Float): Int =
+        (widthDp / (60f * fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 5)
+
     /** 保持最少行数，均摊各行图标，避免五个浏览器排成四加一。 */
     fun gridRowSizes(count: Int, maxColumns: Int): List<Int> {
         require(count >= 0 && maxColumns > 0)

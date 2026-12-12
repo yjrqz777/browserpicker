@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BrowserPicker</string>
+    <string name="open_link_app">直接用%1$s打开</string>
+    <string name="open_link_app_failed">无法打开%1$s，请选择浏览器</string>
     <string name="module_description">在打开网页链接时拦截跳转并弹出可定制的浏览器选择面板（支持 HyperOS 4）</string>
     <string name="appearance">切换外观</string>
     <string name="theme_button_description">切换外观，当前：%1$s</string>

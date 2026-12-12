@@ -4,6 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BrowserOrderTest {
+    @Test
+    fun compactGridAdaptsToAvailableWidthAndFontScale() {
+        assertEquals(5, BrowserOrdering.gridColumns(305f, 1f))
+        assertEquals(5, BrowserOrdering.gridColumns(640f, 1f))
+        assertEquals(4, BrowserOrdering.gridColumns(296f, 1f))
+        assertEquals(3, BrowserOrdering.gridColumns(305f, 1.5f))
+        assertEquals(1, BrowserOrdering.gridColumns(72f, 2f))
+        assertEquals(listOf(5), BrowserOrdering.gridRowSizes(5, 5))
+    }
+
 
     private fun key(pkg: String, label: String) = BrowserSortKey(pkg, label)
 
