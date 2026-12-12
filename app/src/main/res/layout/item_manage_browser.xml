@@ -46,37 +46,20 @@
             tools:text="com.android.chrome" />
     </LinearLayout>
 
-    <Button
+    <ImageButton
         android:id="@+id/btn_move_up"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:background="@drawable/bg_icon_btn"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:padding="0dp"
-        android:stateListAnimator="@null"
-        android:text="↑"
-        android:textColor="@color/btn_secondary_text"
-        android:textSize="14sp"
-        tools:ignore="HardcodedText" />
+        style="@style/IconButton"
+        android:src="@drawable/ic_up"
+        tools:ignore="ContentDescription" />
 
-    <Button
+    <ImageButton
         android:id="@+id/btn_move_down"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:layout_marginStart="6dp"
-        android:layout_marginEnd="10dp"
-        android:background="@drawable/bg_icon_btn"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:padding="0dp"
-        android:stateListAnimator="@null"
-        android:text="↓"
-        android:textColor="@color/btn_secondary_text"
-        android:textSize="14sp"
-        tools:ignore="HardcodedText" />
+        style="@style/IconButton"
+        android:src="@drawable/ic_down"
+        tools:ignore="ContentDescription" />
 
     <Switch
+        android:minHeight="48dp"
         android:id="@+id/switch_visible"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

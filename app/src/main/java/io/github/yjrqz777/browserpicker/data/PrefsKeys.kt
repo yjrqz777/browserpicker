@@ -16,7 +16,9 @@ object PrefsKeys {
     const val KEY_CLEAN_TRACKING_PARAMS = "clean_tracking_params"
     const val KEY_HIDDEN_BROWSERS = "hidden_browsers"
     const val KEY_BROWSER_ORDER = "browser_order"
-    const val KEY_KNOWN_BROWSERS = "known_browsers"
+    const val KEY_EXTRA_BROWSERS = "extra_browsers"
+    // 旧缓存包含所有声明网页链接的应用，不能继续用于判断浏览器。
+    const val KEY_KNOWN_BROWSERS = "known_browsers_v2"
     const val KEY_APP_RULES = "app_rules"
     const val KEY_DOMAIN_RULES = "domain_rules"
     const val KEY_BYPASS_CALLERS = "bypass_callers"

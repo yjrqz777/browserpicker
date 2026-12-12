@@ -6,6 +6,7 @@ data class BrowserInfo(
     val packageName: String,
     val activityName: String,
     val label: String,
+    val recognized: Boolean,
     val icon: Drawable? = null
 )
 

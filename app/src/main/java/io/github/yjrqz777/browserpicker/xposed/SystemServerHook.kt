@@ -4,14 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
-import android.os.Build
 import android.os.Process
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.yjrqz777.browserpicker.data.BrowserDiscovery
 import io.github.yjrqz777.browserpicker.data.PrefsKeys
 import io.github.yjrqz777.browserpicker.data.UrlCleaner
 import java.lang.reflect.Field
@@ -653,7 +652,6 @@ class SystemServerHook(
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun maybeMergeProbedBrowsers(
         instance: Any,
         config: HookConfigSnapshot
@@ -664,24 +662,7 @@ class SystemServerHook(
             val context = fServiceContext?.get(instance) as? Context
             if (context != null) {
                 runCatching {
-                    val pm = context.packageManager
-                    val probeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
-                        addCategory(Intent.CATEGORY_BROWSABLE)
-                    }
-                    val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        pm.queryIntentActivities(
-                            probeIntent,
-                            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
-                        )
-                    } else {
-                        pm.queryIntentActivities(probeIntent, PackageManager.MATCH_ALL)
-                    }
-                    val found = list.mapNotNull { it.activityInfo?.packageName }
-                        .filter { it != PrefsKeys.MODULE_PACKAGE && it != "android" }
-                        .toSet()
-                    if (found.isNotEmpty()) {
-                        probedBrowsers = found
-                    }
+                    probedBrowsers = BrowserDiscovery.declaredPackages(context.packageManager)
                 }
             }
         }

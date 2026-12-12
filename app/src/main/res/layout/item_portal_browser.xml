@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?android:attr/selectableItemBackground"
+    android:foreground="?android:attr/selectableItemBackground"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingTop="10dp"
@@ -43,17 +44,11 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp"
+            android:textSize="13sp"
             tools:text="mark.via" />
     </LinearLayout>
 
-    <TextView
+    <RadioButton
         android:id="@+id/portal_browser_mark"
-        android:layout_width="22dp"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:textColor="@color/accent_primary"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        tools:ignore="HardcodedText" />
+        style="@style/ChoiceMark" />
 </LinearLayout>

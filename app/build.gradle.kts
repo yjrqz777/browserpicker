@@ -11,6 +11,7 @@ val releaseKeystoreProps = Properties().apply {
     }
 }
 
+val uiPreview = providers.gradleProperty("uiPreview").orNull == "true"
 val hasReleaseKeystore = !releaseKeystoreProps.getProperty("RELEASE_STORE_FILE").isNullOrBlank()
 
 android {
@@ -24,6 +25,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -40,6 +42,14 @@ android {
     }
 
     buildTypes {
+        // 用独立包名调试界面，保留手机上已授权的正式模块和配置。
+        debug {
+            if (uiPreview) {
+                applicationIdSuffix = ".preview"
+                manifestPlaceholders["appLabel"] = "BrowserPicker 预览"
+            }
+        }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -73,6 +83,12 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = false
+    }
+}
+
+if (uiPreview) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) {
+        it.packaging.resources.merges.set(emptySet())
     }
 }
 

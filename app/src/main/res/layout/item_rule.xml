@@ -36,16 +36,7 @@
 
     <Button
         android:id="@+id/btn_delete_rule"
-        android:layout_width="wrap_content"
-        android:layout_height="32dp"
-        android:background="@drawable/bg_icon_btn"
-        android:minWidth="0dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:stateListAnimator="@null"
-        android:text="删除"
-        android:textAllCaps="false"
-        android:textColor="@color/btn_danger_text"
-        android:textSize="12sp"
-        tools:ignore="HardcodedText" />
+        style="@style/ActionButton.Text"
+        android:text="@string/delete"
+        android:textColor="@color/btn_danger_text" />
 </LinearLayout>

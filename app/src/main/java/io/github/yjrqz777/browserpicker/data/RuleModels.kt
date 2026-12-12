@@ -65,14 +65,27 @@ data class DomainRule(
         }
 
         fun normalizeDomainPattern(pattern: String): String {
-            var p = pattern.trim().lowercase(Locale.ROOT)
-            if (p.startsWith("http://")) p = p.removePrefix("http://")
-            if (p.startsWith("https://")) p = p.removePrefix("https://")
-            val slashIdx = p.indexOf('/')
-            if (slashIdx >= 0) p = p.substring(0, slashIdx)
-            val colonIdx = p.indexOf(':')
-            if (colonIdx >= 0) p = p.substring(0, colonIdx)
-            return p.trimEnd('.')
+            val authority = pattern.trim().lowercase(Locale.ROOT)
+                .removePrefix("https://").removePrefix("http://")
+                .substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
+            val host = when {
+                authority.startsWith("[") -> authority.substringAfter('[').substringBefore(']')
+                authority.count { it == ':' } > 1 -> authority
+                else -> authority.substringBefore(':')
+            }
+            return host.trimEnd('.')
+        }
+
+        fun isValidPattern(pattern: String): Boolean {
+            val host = normalizeDomainPattern(pattern).removePrefix("*.")
+            if (host.isBlank() || host.length > 253 || '*' in host) return false
+            if (':' in host) {
+                return runCatching { java.net.URI("http://[$host]").host != null }.getOrDefault(false)
+            }
+            return host.split('.').all { label ->
+                label.length in 1..63 && !label.startsWith('-') && !label.endsWith('-') &&
+                    label.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+            }
         }
     }
 }
@@ -216,6 +229,12 @@ object UrlCleaner {
         return DomainRule.normalizeHost(authority)
     }
 
+    fun isWebUrl(url: String): Boolean {
+        if (!url.startsWith("https://", true) && !url.startsWith("http://", true)) return false
+        val host = extractHost(url) ?: return false
+        return host.none { it.isWhitespace() || it.isISOControl() || it == '\\' || it == '*' }
+    }
+
     fun extractScheme(rawUrl: String?): String? {
         if (rawUrl.isNullOrBlank()) return null
         val colonIdx = rawUrl.indexOf(':')
@@ -236,7 +255,7 @@ object UrlCleaner {
         if (query.isEmpty()) return rawUrl
 
         val keptParams = query.split('&').filter { pair ->
-            if (pair.isEmpty()) return@filter false
+            if (pair.isEmpty()) return@filter true
             val eqIdx = pair.indexOf('=')
             val key = (if (eqIdx >= 0) pair.substring(0, eqIdx) else pair)
                 .trim()
@@ -350,6 +369,8 @@ object UrlCleaner {
     private fun decodeUrlSafely(value: String): String {
         var result = value
         repeat(2) {
+            // 已还原到网页链接时，继续解码会破坏查询值里的 %26、%2B 等转义。
+            if (isWebUrl(result)) return result
             val decoded = runCatching {
                 URLDecoder.decode(result, StandardCharsets.UTF_8.name())
             }.getOrDefault(result)

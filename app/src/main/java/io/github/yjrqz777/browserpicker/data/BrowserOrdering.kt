@@ -10,6 +10,14 @@ package io.github.yjrqz777.browserpicker.data
  */
 object BrowserOrdering {
 
+    /** 保持最少行数，均摊各行图标，避免五个浏览器排成四加一。 */
+    fun gridRowSizes(count: Int, maxColumns: Int): List<Int> {
+        require(count >= 0 && maxColumns > 0)
+        if (count == 0) return emptyList()
+        val rows = (count + maxColumns - 1) / maxColumns
+        return List(rows) { count / rows + if (it < count % rows) 1 else 0 }
+    }
+
     private fun buildComparator(customOrder: List<String>): Comparator<BrowserSortKey> {
         val orderIndex = customOrder.withIndex().associate { (index, pkg) -> pkg to index }
         return compareBy<BrowserSortKey> { orderIndex[it.packageName] ?: Int.MAX_VALUE }
@@ -50,11 +58,7 @@ object BrowserOrdering {
     ): List<String> {
         if (targetPackage !in packageNames) return packageNames
         val remaining = packageNames.filterNot { it == targetPackage }
-        val remainingHidden = hidden - targetPackage
-        val enabledCount = remaining.count { it !in remainingHidden }
-        val mutable = remaining.toMutableList()
-        val insertIndex = enabledCount.coerceIn(0, mutable.size)
-        mutable.add(insertIndex, targetPackage)
-        return mutable
+        val (enabled, disabled) = remaining.partition { it !in hidden }
+        return enabled + targetPackage + disabled
     }
 }

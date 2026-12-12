@@ -82,4 +82,21 @@ class BrowserOrderTest {
         )
         assertEquals(listOf("a", "b", "d", "c"), promotedWithHidden)
     }
+
+    @Test
+    fun promotionPreservesVisibleOrderWhenHiddenEntriesAreInterleaved() {
+        assertEquals(
+            listOf("b", "d", "c", "a", "e"),
+            BrowserOrdering.promoteToEnabledGroupEnd(listOf("a", "b", "c", "d", "e"), "c", setOf("a", "e"))
+        )
+    }
+
+    @Test
+    fun balancesRowsWithoutExceedingAvailableWidth() {
+        assertEquals(emptyList<Int>(), BrowserOrdering.gridRowSizes(0, 4))
+        assertEquals(listOf(3, 2), BrowserOrdering.gridRowSizes(5, 4))
+        assertEquals(listOf(4, 3, 3), BrowserOrdering.gridRowSizes(10, 4))
+        assertEquals(listOf(2, 2, 1), BrowserOrdering.gridRowSizes(5, 2))
+        assertEquals(listOf(1, 1), BrowserOrdering.gridRowSizes(2, 1))
+    }
 }

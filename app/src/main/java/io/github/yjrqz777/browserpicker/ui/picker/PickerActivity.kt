@@ -1,21 +1,24 @@
 package io.github.yjrqz777.browserpicker.ui.picker
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.view.LayoutInflater
+import android.text.InputType
+import android.view.WindowInsets
+import android.view.Gravity
 import android.view.View
 import android.widget.EditText
-import android.widget.GridLayout
+import android.widget.LinearLayout
 import android.widget.Toast
 import io.github.yjrqz777.browserpicker.R
 import io.github.yjrqz777.browserpicker.data.BrowserInfo
+import io.github.yjrqz777.browserpicker.data.BrowserOrdering
 import io.github.yjrqz777.browserpicker.data.BrowserScanner
 import io.github.yjrqz777.browserpicker.data.ConfigStore
 import io.github.yjrqz777.browserpicker.data.DomainRule
@@ -27,12 +30,15 @@ import io.github.yjrqz777.browserpicker.data.RuleCodec
 import io.github.yjrqz777.browserpicker.data.UrlCleaner
 import io.github.yjrqz777.browserpicker.databinding.ActivityPickerBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemBrowserBinding
+import io.github.yjrqz777.browserpicker.ui.ThemedActivity
 import io.github.yjrqz777.browserpicker.ui.settings.MainActivity
+import java.util.concurrent.Future
 
 @SuppressLint("SetTextI18n")
-class PickerActivity : Activity() {
+class PickerActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityPickerBinding
+    private var scanTask: Future<*>? = null
     private var currentUrl: String = ""
     private var callingPackageName: String = ""
     private var originalTargetPackage: String = ""
@@ -53,7 +59,7 @@ class PickerActivity : Activity() {
         }
 
         val incomingUrl = extractIncomingUrl(intent)
-        if (incomingUrl.isNullOrBlank()) {
+        if (incomingUrl == null || !UrlCleaner.isWebUrl(incomingUrl)) {
             Toast.makeText(this, "未检测到有效的网页链接", Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -74,13 +80,70 @@ class PickerActivity : Activity() {
             PrefsKeys.DEFAULT_CLEAN_TRACKING_PARAMS
         )
         val cleaned = if (autoClean) UrlCleaner.cleanTrackingParams(incomingUrl) else incomingUrl
-        currentUrl = cleaned
+        currentUrl = savedInstanceState?.getString("url") ?: cleaned
 
         binding = ActivityPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        setupHeaderAndActions(autoCleaned = autoClean && cleaned != incomingUrl)
-        populateBrowsers()
+        sizePicker()
+        setupHeaderAndActions(autoCleaned = autoClean && cleaned != incomingUrl && currentUrl == cleaned)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::cancelPicker
+            )
+        }
+        scanTask = BrowserScanner.scanAsync(this, visibleOnly = true) { browsers ->
+            if (!isDestroyed && !isFinishing) populateBrowsers(browsers)
+        }
+    }
+
+    private fun sizePicker() {
+        binding.pickerSheet.clipToOutline = true
+        val config = resources.configuration
+        if (config.screenWidthDp < 360 || config.fontScale > 1.2f) {
+            binding.urlBar.orientation = LinearLayout.VERTICAL
+            binding.pickerUrl.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val margin = binding.root.paddingLeft
+        val maxWidth = (360 * resources.displayMetrics.density).toInt()
+        binding.root.setOnApplyWindowInsetsListener { view, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(margin + bars.left, margin + bars.top, margin + bars.right, margin + bars.bottom)
+            }
+            insets
+        }
+        binding.root.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            val width = (view.width - view.paddingLeft - view.paddingRight).coerceIn(1, maxWidth)
+            val params = binding.pickerSheet.layoutParams
+            if (params.width != width) {
+                params.width = width
+                binding.pickerSheet.layoutParams = params
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        scanTask?.cancel(false)
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("url", currentUrl)
+        super.onSaveInstanceState(outState)
+    }
+
+    // Android 13+ uses OnBackInvokedDispatcher in onCreate.
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Used on Android 12 and below")
+    override fun onBackPressed() = cancelPicker()
+
+    private fun cancelPicker() {
+        if (isFinishing) return
+        recordCancelLog()
+        finish()
     }
 
     private fun extractIncomingUrl(intent: Intent?): String? {
@@ -93,16 +156,11 @@ class PickerActivity : Activity() {
     }
 
     private fun setupHeaderAndActions(autoCleaned: Boolean) {
-        binding.pickerScrim.setOnClickListener {
-            recordCancelLog()
-            finish()
-        }
-        binding.btnCancel.setOnClickListener {
-            recordCancelLog()
-            finish()
-        }
+        binding.pickerScrim.setOnClickListener { cancelPicker() }
+        binding.btnCancel.setOnClickListener { cancelPicker() }
 
         val metaParts = mutableListOf<String>()
+        if (decisionReason == "local_preview") metaParts.add("预览")
         if (callingPackageName.isNotEmpty() && callingPackageName != packageName) {
             metaParts.add(resolveAppLabel(callingPackageName))
         }
@@ -132,7 +190,6 @@ class PickerActivity : Activity() {
                 PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
                 PrefsKeys.DEFAULT_STRIP_CUSTOM_TABS_EXTRAS
             )
-            binding.pickerFooterDivider.visibility = View.VISIBLE
             binding.checkStripCustomTab.visibility = View.VISIBLE
             binding.checkStripCustomTab.text = "直达规则剥离 Custom Tabs 参数"
             binding.checkStripCustomTab.isChecked = defaultStrip
@@ -172,7 +229,7 @@ class PickerActivity : Activity() {
             sourceUserId != 0 -> "${resolveAppLabel(originalTargetPackage)} · 双开"
             else -> resolveAppLabel(originalTargetPackage)
         }
-        binding.btnBypassOriginal.text = "放行（按原方式：$targetHint）"
+        binding.btnBypassOriginal.text = "按原方式打开 · $targetHint"
         binding.btnBypassOriginal.setOnClickListener {
             onBypassOriginal()
         }
@@ -180,9 +237,9 @@ class PickerActivity : Activity() {
 
     private fun updateUrlDisplay() {
         binding.pickerUrl.text = currentUrl
+        binding.pickerUrl.contentDescription = "编辑链接，$currentUrl"
         val host = UrlCleaner.extractHost(currentUrl)
         if (!host.isNullOrEmpty()) {
-            binding.pickerFooterDivider.visibility = View.VISIBLE
             binding.checkRememberDomain.visibility = View.VISIBLE
             binding.checkRememberDomain.text = "记住此域名 ($host)"
         } else {
@@ -193,72 +250,76 @@ class PickerActivity : Activity() {
 
     private fun showEditUrlDialog() {
         val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 5
             setText(currentUrl)
             setSelection(currentUrl.length)
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.btn_edit_url)
             .setView(input)
             .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_confirm) { _, _ ->
-                val edited = input.text?.toString()?.trim().orEmpty()
-                if (edited.startsWith("http://", ignoreCase = true) ||
-                    edited.startsWith("https://", ignoreCase = true)
-                ) {
-                    currentUrl = edited
-                    updateUrlDisplay()
-                } else {
-                    Toast.makeText(this, "请输入以 http:// 或 https:// 开头的链接", Toast.LENGTH_SHORT).show()
-                }
-            }
+            .setPositiveButton(R.string.btn_confirm, null)
             .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val edited = input.text.toString().trim()
+            if (!UrlCleaner.isWebUrl(edited)) {
+                input.setError(getString(R.string.invalid_url))
+                return@setOnClickListener
+            }
+            if (UrlCleaner.extractHost(edited) != UrlCleaner.extractHost(currentUrl)) {
+                binding.checkRememberDomain.isChecked = false
+            }
+            if (currentUrl != edited) binding.pickerHint.visibility = View.GONE
+            currentUrl = edited
+            updateUrlDisplay()
+            dialog.dismiss()
+        }
     }
 
-    private fun populateBrowsers() {
-        val browsers = BrowserScanner.scanVisibleBrowsers(this, loadIcons = true)
-        binding.browserGridContainer.removeAllViews()
-
+    private fun populateBrowsers(browsers: List<BrowserInfo>) {
         if (browsers.isEmpty()) {
-            binding.pickerHint.visibility = View.VISIBLE
-            binding.pickerHint.text = "当前没有开启要在悬浮窗显示的浏览器"
+            binding.browserStatus.setText(R.string.no_browser)
             binding.btnOpenSettings.visibility = View.VISIBLE
             return
         }
-
-        binding.btnOpenSettings.visibility = View.GONE
-        val columns = browsers.size.coerceIn(1, 4)
-        binding.browserGridContainer.columnCount = columns
-
-        val inflater = LayoutInflater.from(this)
-        for (browser in browsers) {
-            val itemBinding = ItemBrowserBinding.inflate(inflater, binding.browserGridContainer, false)
-            itemBinding.browserLabel.text = browser.label
-            if (browser.icon != null) {
-                itemBinding.browserIcon.setImageDrawable(browser.icon)
-            } else {
-                itemBinding.browserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+        binding.browserStatus.visibility = View.GONE
+        binding.browserGridContainer.visibility = View.VISIBLE
+        val widthDp = (resources.configuration.screenWidthDp - 32).coerceAtMost(360) - 32
+        val cellDp = 76 * resources.configuration.fontScale.coerceAtLeast(1f)
+        val maxColumns = (widthDp / cellDp).toInt().coerceIn(1, 4)
+        val sizes = BrowserOrdering.gridRowSizes(browsers.size, maxColumns)
+        val iterator = browsers.iterator()
+        for (size in sizes) {
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                weightSum = sizes.first().toFloat()
             }
-            val params = GridLayout.LayoutParams().apply {
-                width = 0
-                height = GridLayout.LayoutParams.WRAP_CONTENT
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+            binding.browserGridContainer.addView(row)
+            repeat(size) {
+                val browser = iterator.next()
+                val item = ItemBrowserBinding.inflate(layoutInflater, row, true)
+                item.browserLabel.text = browser.label
+                if (browser.icon != null) {
+                    item.browserIcon.setImageDrawable(browser.icon)
+                } else {
+                    item.browserIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                }
+                item.root.setOnClickListener { onBrowserSelected(browser) }
             }
-            itemBinding.root.layoutParams = params
-            itemBinding.root.setOnClickListener {
-                onBrowserSelected(browser)
-            }
-            binding.browserGridContainer.addView(itemBinding.root)
         }
     }
 
     private fun onBrowserSelected(browser: BrowserInfo) {
-        if (binding.checkRememberDomain.isChecked) {
+        val launched = launchBrowser(browser)
+        if (launched && binding.checkRememberDomain.isChecked) {
             val host = UrlCleaner.extractHost(currentUrl)
             if (!host.isNullOrEmpty()) {
                 saveDomainRule(host, RuleAction.DIRECT, browser.packageName)
             }
         }
-        if (isCustomTab) {
+        if (launched && isCustomTab) {
             ConfigStore.putBoolean(
                 this,
                 PrefsKeys.KEY_STRIP_CUSTOM_TABS_EXTRAS,
@@ -266,7 +327,6 @@ class PickerActivity : Activity() {
             )
         }
 
-        val launched = launchBrowser(browser)
         InterceptLogStore.append(
             this,
             InterceptLogEntry(
@@ -284,7 +344,7 @@ class PickerActivity : Activity() {
                 }
             )
         )
-        finish()
+        if (launched) finish()
     }
 
     private fun launchBrowser(browser: BrowserInfo): Boolean {
@@ -320,15 +380,15 @@ class PickerActivity : Activity() {
     }
 
     private fun onBypassOriginal() {
-        if (binding.checkRememberDomain.isChecked) {
+        val replayed = replayViaSystemServer()
+        val launched = replayed || launchLocalFallback()
+        if (launched && binding.checkRememberDomain.isChecked) {
             val host = UrlCleaner.extractHost(currentUrl)
             if (!host.isNullOrEmpty()) {
                 saveDomainRule(host, RuleAction.BYPASS, null)
             }
         }
 
-        val replayed = replayViaSystemServer()
-        val launched = replayed || launchLocalFallback()
         InterceptLogStore.append(
             this,
             InterceptLogEntry(
@@ -346,7 +406,7 @@ class PickerActivity : Activity() {
                 }
             )
         )
-        finish()
+        if (launched) finish()
     }
 
     /**

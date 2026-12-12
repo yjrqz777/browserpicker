@@ -2,13 +2,18 @@
 <resources>
     <string name="app_name">BrowserPicker</string>
     <string name="module_description">在打开网页链接时拦截跳转并弹出可定制的浏览器选择面板（支持 HyperOS 4）</string>
-    <string name="picker_title">选择浏览器打开</string>
-    <string name="status_loading">正在连接 LSPosed 服务...</string>
+    <string name="appearance">切换外观</string>
+    <string name="theme_button_description">切换外观，当前：%1$s</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="picker_title">选择浏览器</string>
+    <string name="status_loading">正在连接 LSPosed 服务…</string>
     <string name="status_active">模块已激活</string>
-    <string name="status_inactive">模块未激活（请在 LSPosed 中启用并勾选系统框架）</string>
-    <string name="btn_request_scope">申请系统框架作用域</string>
+    <string name="status_inactive">模块未激活</string>
+    <string name="btn_request_scope">申请系统框架</string>
     <string name="btn_hot_reload">热重载模块</string>
-    <string name="btn_preview_picker">预览选择弹窗</string>
+    <string name="btn_preview_picker">预览选择窗</string>
     <string name="btn_copy_url">复制链接</string>
     <string name="btn_clean_url">清理追踪参数</string>
     <string name="btn_edit_url">编辑链接</string>
@@ -26,4 +31,22 @@
     <string name="about_version_format">版本 %1$s</string>
     <string name="about_author_format">作者 %1$s</string>
     <string name="about_subtitle">关于 BrowserPicker</string>
+    <string name="move_up">上移 %1$s</string>
+    <string name="move_down">下移 %1$s</string>
+    <string name="show_browser">在选择窗显示 %1$s</string>
+    <string name="scanning">正在查找浏览器…</string>
+    <string name="refresh">刷新</string>
+    <string name="nav_home">主页</string>
+    <string name="nav_portal">传送门</string>
+    <string name="nav_logs">日志</string>
+    <string name="portal_title">小米传送门</string>
+    <string name="logs_title">拦截日志</string>
+    <string name="manage_browsers">管理浏览器</string>
+    <string name="no_browser">暂无可选浏览器，请检查安装和显示设置。</string>
+    <string name="invalid_url">请输入含有效主机名的 HTTP 或 HTTPS 链接</string>
+    <string name="save">保存</string>
+    <string name="delete">删除</string>
+    <string name="copy">复制</string>
+    <string name="clean">清理</string>
+    <string name="bypass">按原方式打开</string>
 </resources>

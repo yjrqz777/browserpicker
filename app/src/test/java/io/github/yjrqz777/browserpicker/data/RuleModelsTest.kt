@@ -63,4 +63,40 @@ class RuleModelsTest {
         assertFalse(UrlCleaner.isRedirectWrapperUrl(normal))
         assertEquals(normal, UrlCleaner.unwrapRedirectUrl(normal))
     }
+
+    @Test
+    fun normalizesPastedUrlsAndPreservesIpv6Rules() {
+        assertEquals("example.com", DomainRule.normalizeDomainPattern("https://example.COM?x=1"))
+        assertEquals("example.com", DomainRule.normalizeDomainPattern("example.com#intro"))
+        val host = UrlCleaner.extractHost("https://[2001:db8::1]:443/a")!!
+        val rule = DomainRule(host, RuleAction.ASK)
+        assertEquals(listOf(rule), RuleCodec.decodeDomainRules(RuleCodec.encodeDomainRules(listOf(rule))))
+        assertTrue(rule.matches("2001:db8::1"))
+        assertFalse(rule.matches("2001:db8::2"))
+        assertTrue(DomainRule.isValidPattern("*.例子.测试"))
+        for (invalid in listOf("https://", "*.", "ex.*.com", "a..b", "bad host")) {
+            assertFalse(DomainRule.isValidPattern(invalid))
+        }
+    }
+
+    @Test
+    fun pickerRequiresAWebLinkWithAHost() {
+        assertTrue(UrlCleaner.isWebUrl("HTTPS://example.com/a"))
+        assertFalse(UrlCleaner.isWebUrl("https:///missing"))
+        assertFalse(UrlCleaner.isWebUrl("http://bad host"))
+        assertFalse(UrlCleaner.isWebUrl("file:///test"))
+    }
+
+    @Test
+    fun preservesQueryEncodingInsideRedirects() {
+        val single = "https%3A%2F%2Fexample.com%2F%3Fq%3Da%2526b%252Bc"
+        for (encoded in listOf(single, single.replace("%", "%25"))) {
+            assertEquals(
+                "https://example.com/?q=a%26b%2Bc",
+                UrlCleaner.unwrapRedirectUrl("https://link.zhihu.com/?target=$encoded")
+            )
+        }
+        val original = "https://example.com/?a=1&&b=2&"
+        assertEquals(original, UrlCleaner.cleanTrackingParams(original))
+    }
 }

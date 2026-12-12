@@ -1,23 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_page">#F3F5F8</color>
+    <color name="bg_page">#F2F5FA</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="card_stroke">#E5E7EB</color>
-    <color name="bg_status_active">#E6F4EA</color>
-    <color name="status_active_accent">#1E7E34</color>
-    <color name="bg_status_inactive">#FEF3E2</color>
-    <color name="status_inactive_accent">#B45309</color>
-    <color name="bg_badge_active">#261E7E34</color>
-    <color name="bg_badge_inactive">#26B45309</color>
-    <color name="text_primary">#111827</color>
-    <color name="text_secondary">#6B7280</color>
-    <color name="divider">#ECEFF4</color>
-    <color name="accent_primary">#2563EB</color>
-    <color name="btn_secondary_bg">#EEF2F7</color>
-    <color name="btn_secondary_text">#1F2937</color>
-    <color name="btn_danger_text">#DC2626</color>
-    <color name="ripple_light">#22000000</color>
-    <color name="ripple_on_accent">#33FFFFFF</color>
-    <color name="nav_selected_bg">#E7EEFC</color>
+    <color name="card_stroke">#E3E9F2</color>
+    <color name="text_primary">#16233B</color>
+    <color name="text_secondary">#55667E</color>
+    <color name="divider">#E6ECF4</color>
+    <color name="accent_primary">#205CD6</color>
+    <color name="btn_secondary_bg">#EEF3FC</color>
+    <color name="btn_secondary_text">#214D9A</color>
+    <color name="btn_danger_text">#BD353E</color>
+    <color name="nav_selected_bg">#E0EAFF</color>
+    <color name="status_active_accent">#116749</color>
+    <color name="status_inactive_accent">#894407</color>
+    <color name="bg_badge_active">#D1F4E3</color>
+    <color name="bg_badge_inactive">#FFE9C3</color>
+    <color name="banner_start">#E1EDFF</color>
+    <color name="banner_end">#EFF5FF</color>
+    <color name="on_accent">#FFFFFF</color>
     <color name="ic_launcher_background">#2F7CF6</color>
+    <color name="ripple_on_accent">#33FFFFFF</color>
+    <color name="ripple_light">#200D46B0</color>
+    <bool name="light_bars">true</bool>
 </resources>
