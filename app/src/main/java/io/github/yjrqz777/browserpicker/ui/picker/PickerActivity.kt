@@ -2,7 +2,6 @@ package io.github.yjrqz777.browserpicker.ui.picker
 
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,10 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.text.InputType
 import android.view.WindowInsets
 import android.view.View
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
 import io.github.yjrqz777.browserpicker.R
@@ -32,8 +29,10 @@ import io.github.yjrqz777.browserpicker.data.RuleAction
 import io.github.yjrqz777.browserpicker.data.RuleCodec
 import io.github.yjrqz777.browserpicker.data.UrlCleaner
 import io.github.yjrqz777.browserpicker.databinding.ActivityPickerBinding
+import io.github.yjrqz777.browserpicker.databinding.DialogEditUrlBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemBrowserBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemLinkAppBinding
+import io.github.yjrqz777.browserpicker.ui.AppDialog
 import io.github.yjrqz777.browserpicker.ui.ThemedActivity
 import io.github.yjrqz777.browserpicker.ui.settings.MainActivity
 import java.util.concurrent.Future
@@ -415,23 +414,15 @@ class PickerActivity : ThemedActivity() {
     }
 
     private fun showEditUrlDialog() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 5
-            setText(currentUrl)
-            setSelection(currentUrl.length)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.btn_edit_url)
-            .setView(input)
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_confirm, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val edited = input.text.toString().trim()
+        val dialogBinding = DialogEditUrlBinding.inflate(layoutInflater)
+        dialogBinding.editUrlInput.setText(currentUrl)
+        dialogBinding.editUrlInput.setSelection(currentUrl.length)
+        val dialog = AppDialog.show(this, dialogBinding.root)
+        dialogBinding.btnDialogCancel.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnDialogConfirm.setOnClickListener {
+            val edited = dialogBinding.editUrlInput.text.toString().trim()
             if (!UrlCleaner.isWebUrl(edited)) {
-                input.setError(getString(R.string.invalid_url))
+                dialogBinding.editUrlInput.error = getString(R.string.invalid_url)
                 return@setOnClickListener
             }
             if (UrlCleaner.extractHost(edited) != UrlCleaner.extractHost(currentUrl)) {

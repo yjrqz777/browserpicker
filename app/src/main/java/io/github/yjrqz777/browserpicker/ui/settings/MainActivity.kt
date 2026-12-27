@@ -2,7 +2,6 @@ package io.github.yjrqz777.browserpicker.ui.settings
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,16 +9,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowInsets
 import android.view.animation.DecelerateInterpolator
-import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import io.github.libxposed.service.XposedService
@@ -36,6 +31,8 @@ import io.github.yjrqz777.browserpicker.data.PrefsKeys
 import io.github.yjrqz777.browserpicker.data.RuleAction
 import io.github.yjrqz777.browserpicker.data.RuleCodec
 import io.github.yjrqz777.browserpicker.databinding.ActivityMainBinding
+import io.github.yjrqz777.browserpicker.databinding.DialogConfirmBinding
+import io.github.yjrqz777.browserpicker.databinding.DialogRuleEditBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemLogBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemManageBrowserBinding
 import io.github.yjrqz777.browserpicker.databinding.ItemPortalBrowserBinding
@@ -43,6 +40,7 @@ import io.github.yjrqz777.browserpicker.databinding.ItemRuleBinding
 import io.github.yjrqz777.browserpicker.databinding.PageAboutBinding
 import io.github.yjrqz777.browserpicker.databinding.PageLogsBinding
 import io.github.yjrqz777.browserpicker.databinding.PagePortalBinding
+import io.github.yjrqz777.browserpicker.ui.AppDialog
 import io.github.yjrqz777.browserpicker.ui.ThemeMode
 import io.github.yjrqz777.browserpicker.ui.ThemedActivity
 import io.github.yjrqz777.browserpicker.ui.picker.PickerActivity
@@ -367,11 +365,15 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
     }
 
     private fun confirmRemoval(title: String, action: Int, remove: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(action) { _, _ -> remove() }
-            .show()
+        val dialogBinding = DialogConfirmBinding.inflate(layoutInflater)
+        dialogBinding.confirmTitle.text = title
+        dialogBinding.btnDialogConfirm.setText(action)
+        val dialog = AppDialog.show(this, dialogBinding.root)
+        dialogBinding.btnDialogCancel.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnDialogConfirm.setOnClickListener {
+            dialog.dismiss()
+            remove()
+        }
     }
 
     private fun showPage(page: View, direction: Int) {
@@ -901,25 +903,14 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
     // ---------------- 规则弹窗与工具方法 ----------------
 
     private fun showAddRuleDialog(isDomain: Boolean) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, pad / 2)
+        val dialogBinding = DialogRuleEditBinding.inflate(layoutInflater)
+        dialogBinding.dialogTitle.setText(if (isDomain) "添加域名规则" else "添加来源 App 规则")
+        dialogBinding.dialogSubtitle.text = if (isDomain) {
+            "命中该域名的网页链接将按所选方式处理"
+        } else {
+            "由该应用发起的网页跳转将按所选方式处理"
         }
-
-        val input = EditText(this).apply {
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            hint = if (isDomain) "例如 *.github.com" else "例如 com.tencent.mm"
-        }
-        container.addView(input)
-
-        val actionLabels = listOf("直接打开", "每次询问", "跟随系统")
-        val actionValues = listOf(RuleAction.DIRECT, RuleAction.ASK, RuleAction.BYPASS)
-        val actionSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, actionLabels)
-        }
-        container.addView(actionSpinner)
+        dialogBinding.ruleInput.hint = if (isDomain) "例如 *.github.com" else "例如 com.tencent.mm"
 
         val targets = directTargets()
         val labelCounts = targets.groupingBy { it.label }.eachCount()
@@ -928,51 +919,56 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
                 "${browser.label} (${browser.packageName})"
             } else browser.label
         }
-        val browserPackages = targets.map { it.packageName }
-        val browserSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                browserLabels.ifEmpty { listOf("无可用浏览器") }
-            )
-        }
-        container.addView(browserSpinner)
+        val browserAdapter = ArrayAdapter(
+            this,
+            R.layout.item_spinner,
+            browserLabels.ifEmpty { listOf("无可用浏览器") }
+        ).apply { setDropDownViewResource(R.layout.item_spinner_dropdown) }
+        dialogBinding.browserSpinner.adapter = browserAdapter
 
-        actionSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                browserSpinner.visibility = if (actionValues[position] == RuleAction.DIRECT) {
+        val updateBrowserSection = {
+            dialogBinding.browserSection.visibility =
+                if (dialogBinding.actionGroup.checkedRadioButtonId == R.id.action_direct_mark) {
                     View.VISIBLE
                 } else {
                     View.GONE
                 }
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
+        dialogBinding.actionDirectRow.setOnClickListener {
+            dialogBinding.actionGroup.check(R.id.action_direct_mark)
+        }
+        dialogBinding.actionAskRow.setOnClickListener {
+            dialogBinding.actionGroup.check(R.id.action_ask_mark)
+        }
+        dialogBinding.actionBypassRow.setOnClickListener {
+            dialogBinding.actionGroup.check(R.id.action_bypass_mark)
+        }
+        dialogBinding.actionGroup.setOnCheckedChangeListener { _, _ -> updateBrowserSection() }
+        dialogBinding.actionGroup.check(R.id.action_direct_mark)
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (isDomain) "添加域名规则" else "添加来源 App 规则")
-            .setView(container)
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.save, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val rawKey = input.text?.toString()?.trim().orEmpty()
+        val dialog = AppDialog.show(this, dialogBinding.root)
+        dialogBinding.btnDialogCancel.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnDialogConfirm.setOnClickListener {
+            val rawKey = dialogBinding.ruleInput.text?.toString()?.trim().orEmpty()
             if (rawKey.isEmpty()) {
-                input.error = "请输入规则匹配内容"
+                dialogBinding.ruleInput.error = "请输入规则匹配内容"
                 return@setOnClickListener
             }
             if (isDomain && !DomainRule.isValidPattern(rawKey)) {
-                input.error = "请输入例如 *.github.com"
+                dialogBinding.ruleInput.error = "请输入例如 *.github.com"
                 return@setOnClickListener
             }
             if (!isDomain && !rawKey.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*(?:[.][a-zA-Z][a-zA-Z0-9_]*)*"))) {
-                input.error = "请输入有效的应用包名"
+                dialogBinding.ruleInput.error = "请输入有效的应用包名"
                 return@setOnClickListener
             }
-            val selectedAction = actionValues[actionSpinner.selectedItemPosition]
+            val selectedAction = when (dialogBinding.actionGroup.checkedRadioButtonId) {
+                R.id.action_ask_mark -> RuleAction.ASK
+                R.id.action_bypass_mark -> RuleAction.BYPASS
+                else -> RuleAction.DIRECT
+            }
             val targetBrowser = if (selectedAction == RuleAction.DIRECT) {
-                browserPackages.getOrNull(browserSpinner.selectedItemPosition)
+                targets.getOrNull(dialogBinding.browserSpinner.selectedItemPosition)?.packageName
             } else {
                 null
             }

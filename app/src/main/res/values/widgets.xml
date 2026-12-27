@@ -27,6 +27,11 @@
         <item name="android:paddingHorizontal">10dp</item>
     </style>
 
+    <style name="ActionButton.Danger">
+        <item name="android:textColor">@color/btn_danger_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <style name="SectionTitle">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
