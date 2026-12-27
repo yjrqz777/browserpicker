@@ -71,7 +71,7 @@
 
 ## 功能特性
 
-**当前版本：1.1.0**。下文包含开发分支尚未发布的变更，详见[变更记录](docs/CHANGELOG.md)。
+**当前版本：1.2.0**。本版本新增记住应用直达、拦截总开关、双开应用放行，以及统一的二级弹窗样式。详见[变更记录](docs/CHANGELOG.md)。
 
 | 能力 | 说明 |
 | :--- | :--- |
@@ -159,7 +159,7 @@
 
 ## 构建与测试
 
-在 Android Studio 中同步 Gradle 后构建 Release APK，或运行 `.\gradlew.bat :app:assembleRelease`。文件名自动跟随 `versionName`，例如 `BrowserPicker-v1.1.0.apk`。默认输出目录为 `app/build/outputs/apk/release/`。Debug 和预览包仍为 `app-debug.apk`。
+在 Android Studio 中同步 Gradle 后构建 Release APK，或运行 `.\gradlew.bat :app:assembleRelease`。文件名自动跟随 `versionName`，例如 `BrowserPicker-v1.2.0.apk`。默认输出目录为 `app/build/outputs/apk/release/`。Debug 和预览包仍为 `app-debug.apk`。
 
 编译 Debug 包：
 
