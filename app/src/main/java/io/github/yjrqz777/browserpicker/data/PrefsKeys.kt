@@ -57,6 +57,7 @@ object PrefsKeys {
     const val EXTRA_ORIGINAL_TARGET_PACKAGE = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_PACKAGE"
     const val EXTRA_ORIGINAL_TARGET_ACTIVITY = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_ACTIVITY"
     const val EXTRA_BYPASS_TOKEN = "io.yjrqz777.browserpicker.extra.BYPASS_TOKEN"
+    const val EXTRA_REMEMBER_DOMAIN = "io.yjrqz777.browserpicker.extra.REMEMBER_DOMAIN"
     const val EXTRA_PROFILE_SENDER = "io.yjrqz777.browserpicker.extra.PROFILE_SENDER"
     const val EXTRA_PROFILE_DEADLINE = "io.yjrqz777.browserpicker.extra.PROFILE_DEADLINE"
     const val EXTRA_IS_CUSTOM_TAB = "io.yjrqz777.browserpicker.extra.IS_CUSTOM_TAB"

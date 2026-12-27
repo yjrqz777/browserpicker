@@ -53,19 +53,32 @@ class PickerActivity : ThemedActivity() {
     private var isInAppWebView: Boolean = false
     private var sourceUserId: Int = 0
     private var decisionReason: String = ""
-    private var waitingForProfile = false
-    private val profileTimeout = Runnable {
-        if (waitingForProfile && !isFinishing && !isDestroyed) {
-            profileResumeFailed()
+    private enum class PendingResume { PROFILE, REPLAY }
+
+    private var pendingResume: PendingResume? = null
+    private val resumeConfirm = Runnable {
+        if (pendingResume == PendingResume.REPLAY && !isFinishing && !isDestroyed) {
+            completeResume("user_bypass_replay")
         }
+    }
+    private val resumeTimeout = Runnable {
+        if (pendingResume != null && !isFinishing && !isDestroyed) {
+            resumeFailed()
+        }
+    }
+
+    private companion object {
+        const val PROFILE_RESUME_TIMEOUT_MS = 2_000L
+        const val REPLAY_RESUME_TIMEOUT_MS = 3_000L
+        const val REPLAY_CONFIRM_DELAY_MS = 1_000L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (intent?.action == PrefsKeys.ACTION_REPLAY_BYPASS) {
-            Toast.makeText(this, "放行请求已失效，请重新点击链接", Toast.LENGTH_SHORT).show()
-            finish()
+        val replayIntent = intent
+        if (replayIntent?.action == PrefsKeys.ACTION_REPLAY_BYPASS) {
+            handleReplayFallback(replayIntent)
             return
         }
 
@@ -122,6 +135,29 @@ class PickerActivity : ThemedActivity() {
         return DomainRule.bestMatch(rules, host)?.preferredApp(host, callingPackageName)
     }
 
+    /**
+     * 回放请求落到选择窗，说明 system_server 未能接管（令牌失效、恢复失败或 Hook 不可用）。
+     * 按本地降级链尝试打开，并只按实际结果记录规则与日志。
+     */
+    private fun handleReplayFallback(replayIntent: Intent) {
+        val fallbackUrl = extractIncomingUrl(replayIntent)
+        if (fallbackUrl == null || !UrlCleaner.isWebUrl(fallbackUrl)) {
+            Toast.makeText(this, "放行请求已失效，请重新点击链接", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        currentUrl = fallbackUrl
+        callingPackageName = replayIntent.getStringExtra(PrefsKeys.EXTRA_CALLING_PACKAGE).orEmpty()
+        originalTargetPackage = replayIntent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE).orEmpty()
+        originalTargetActivity = replayIntent.getStringExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_ACTIVITY).orEmpty()
+        isCustomTab = replayIntent.getBooleanExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, false)
+        sourceUserId = replayIntent.getIntExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, 0)
+        val remember = replayIntent.getBooleanExtra(PrefsKeys.EXTRA_REMEMBER_DOMAIN, false)
+        val launched = launchLocalFallback()
+        completeBypass(launched, "user_bypass_local", remember)
+        if (!launched) finish()
+    }
+
     private fun showPicker(autoCleaned: Boolean) {
         binding = ActivityPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -168,12 +204,50 @@ class PickerActivity : ThemedActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (waitingForProfile) {
-            waitingForProfile = false
-            binding.root.removeCallbacks(profileTimeout)
-            if (!isFinishing && !isChangingConfigurations) {
-                completeBypass(true, "profile_resume_sent")
+        when (pendingResume) {
+            PendingResume.PROFILE -> completeResume("profile_resume_sent")
+            PendingResume.REPLAY -> if (isFinishing || isChangingConfigurations) {
+                clearPendingResume()
+            } else {
+                // 新的 Intent 也可能先触发 onPause。等一小段时间确认不是回放落回本窗，onNewIntent 会取消。
+                binding.root.removeCallbacks(resumeConfirm)
+                binding.root.postDelayed(resumeConfirm, REPLAY_CONFIRM_DELAY_MS)
             }
+            null -> Unit
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (pendingResume == PendingResume.REPLAY) {
+            completeResume("user_bypass_replay")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action != PrefsKeys.ACTION_REPLAY_BYPASS) return
+        if (pendingResume == PendingResume.REPLAY) {
+            // 回放未被系统接管，已由本窗接住：改走本地降级链，不能当作成功。
+            clearPendingResume()
+            setWaitingForResume(false)
+            completeBypass(launchLocalFallback(), "user_bypass_local")
+        } else {
+            // 选择窗重建后才收到回放落回，同样按本地降级处理。
+            handleReplayFallback(intent)
+        }
+    }
+
+    private fun clearPendingResume() {
+        pendingResume = null
+        binding.root.removeCallbacks(resumeConfirm)
+        binding.root.removeCallbacks(resumeTimeout)
+    }
+
+    private fun completeResume(reason: String) {
+        clearPendingResume()
+        if (!isFinishing && !isChangingConfigurations) {
+            completeBypass(true, reason)
         }
     }
 
@@ -271,7 +345,7 @@ class PickerActivity : ThemedActivity() {
         }
 
         binding.btnOpenSettings.setOnClickListener {
-            if (waitingForProfile) return@setOnClickListener
+            if (pendingResume != null) return@setOnClickListener
             startActivity(Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
@@ -326,7 +400,7 @@ class PickerActivity : ThemedActivity() {
     }
 
     private fun openLinkApp(app: LinkApp, remember: Boolean): Boolean {
-        if (waitingForProfile) return false
+        if (pendingResume != null) return false
         val target = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl).normalizeScheme())
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .setClassName(app.packageName, app.activityName)
@@ -413,7 +487,7 @@ class PickerActivity : ThemedActivity() {
     }
 
     private fun onBrowserSelected(browser: BrowserInfo) {
-        if (waitingForProfile) return
+        if (pendingResume != null) return
         val launched = launchBrowser(browser)
         rememberSelection(RuleAction.DIRECT, browser.packageName, launched)
         if (launched && isCustomTab) {
@@ -480,35 +554,48 @@ class PickerActivity : ThemedActivity() {
         if (sourceUserId != 0 || intent.hasExtra(PrefsKeys.EXTRA_PROFILE_SENDER)) {
             // 发送未抛异常不等于发生了页面切换。等待选择窗离开前台，不在主用户重拼链接。
             if (resumeProfileStart()) {
-                setProfileWaiting(true)
-                binding.root.postDelayed(profileTimeout, 2_000L)
+                waitForResume(PendingResume.PROFILE, PROFILE_RESUME_TIMEOUT_MS)
             } else {
-                profileResumeFailed()
+                resumeFailed()
             }
             return
         }
-        val replayed = replayViaSystemServer()
-        completeBypass(replayed || launchLocalFallback(), if (replayed) "user_bypass_replay" else "user_bypass_local")
+        if (sendReplayRequest()) {
+            // 系统接管成功时原页面会覆盖选择窗；令牌失效时回放回到本窗 onNewIntent。
+            waitForResume(PendingResume.REPLAY, REPLAY_RESUME_TIMEOUT_MS)
+        } else {
+            completeBypass(launchLocalFallback(), "user_bypass_local")
+        }
     }
 
-    private fun completeBypass(launched: Boolean, reason: String) {
-        rememberSelection(RuleAction.BYPASS, null, launched)
+    private fun completeBypass(
+        launched: Boolean,
+        reason: String,
+        remember: Boolean = binding.checkRememberDomain.isChecked
+    ) {
+        rememberSelection(RuleAction.BYPASS, null, launched, remember)
         recordLaunch("bypass:${originalTargetPackage.ifEmpty { "system" }}", launched, reason, "bypass_failed")
     }
 
-    private fun setProfileWaiting(waiting: Boolean) {
-        waitingForProfile = waiting
+    private fun waitForResume(mode: PendingResume, timeoutMs: Long) {
+        pendingResume = mode
+        setWaitingForResume(true)
+        binding.root.postDelayed(resumeTimeout, timeoutMs)
+    }
+
+    private fun resumeFailed() {
+        clearPendingResume()
+        setWaitingForResume(false)
+        completeBypass(false, "bypass_failed")
+    }
+
+    private fun setWaitingForResume(waiting: Boolean) {
         // 等待期间固定点击时的域名和勾选状态。一次性请求无法再次发送。
         binding.pickerUrl.isEnabled = !waiting
         binding.btnCleanUrl.isEnabled = !waiting
         binding.checkRememberDomain.isEnabled = !waiting
         binding.btnBypassOriginal.isEnabled = false
         binding.btnBypassOriginal.setText(if (waiting) R.string.profile_resuming else R.string.profile_resume_failed)
-    }
-
-    private fun profileResumeFailed() {
-        setProfileWaiting(false)
-        completeBypass(false, "bypass_failed")
     }
 
     @Suppress("DEPRECATION")
@@ -537,24 +624,30 @@ class PickerActivity : ThemedActivity() {
         }.getOrDefault(false)
     }
 
-    /** 同一用户的旧式回放请求，双开场景不走这条路径。 */
-    private fun replayViaSystemServer(): Boolean {
+    /**
+     * 同一用户的一次性回放请求，双开场景不走这条路径。
+     * 不带 NEW_TASK 并使用 CLEAR_TOP/SINGLE_TOP：系统未接管时由本窗 onNewIntent 接住并改走本地降级，
+     * 若本窗已不在栈顶则由带完整状态的新实例处理。
+     */
+    private fun sendReplayRequest(): Boolean {
         if (bypassToken.isBlank()) return false
         val replayIntent = Intent(PrefsKeys.ACTION_REPLAY_BYPASS).apply {
             setClass(this@PickerActivity, PickerActivity::class.java)
             putExtra(PrefsKeys.EXTRA_BYPASS_TOKEN, bypassToken)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            putExtra(PrefsKeys.EXTRA_ORIGINAL_URL, currentUrl)
+            putExtra(PrefsKeys.EXTRA_CALLING_PACKAGE, callingPackageName)
+            putExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_PACKAGE, originalTargetPackage)
+            putExtra(PrefsKeys.EXTRA_ORIGINAL_TARGET_ACTIVITY, originalTargetActivity)
+            putExtra(PrefsKeys.EXTRA_IS_CUSTOM_TAB, isCustomTab)
+            putExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, sourceUserId)
+            putExtra(PrefsKeys.EXTRA_REMEMBER_DOMAIN, binding.checkRememberDomain.isChecked)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
         }
-        val result = runCatching { startActivity(replayIntent) }
-        if (result.isFailure) {
-            Toast.makeText(
-                this,
-                "回放原始跳转失败: ${result.exceptionOrNull()?.message ?: "未知错误"}",
-                Toast.LENGTH_SHORT
-            ).show()
-            return false
-        }
-        return true
+        return runCatching { startActivity(replayIntent) }.isSuccess
     }
 
     /**
