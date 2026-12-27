@@ -13,6 +13,10 @@
     <string name="status_loading">正在连接 LSPosed 服务…</string>
     <string name="status_active">模块已激活</string>
     <string name="status_inactive">模块未激活</string>
+    <string name="intercept_master">拦截总开关</string>
+    <string name="intercept_enabled">按设置处理网页链接和应用内网页</string>
+    <string name="intercept_disabled">已暂停所有拦截，原有规则已保留</string>
+    <string name="intercept_pending">已保存在本机，连接框架并同步后生效</string>
     <string name="btn_request_scope">申请系统框架</string>
     <string name="btn_hot_reload">热重载模块</string>
     <string name="btn_preview_picker">预览选择窗</string>
@@ -51,4 +55,6 @@
     <string name="copy">复制</string>
     <string name="clean">清理</string>
     <string name="bypass">按原方式打开</string>
+    <string name="profile_resuming">正在恢复原应用的请求…</string>
+    <string name="profile_resume_failed">未能确认跳转，请返回重试或选择浏览器</string>
 </resources>

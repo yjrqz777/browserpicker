@@ -4,6 +4,7 @@ import io.github.yjrqz777.browserpicker.data.AppRule
 import io.github.yjrqz777.browserpicker.data.DomainRule
 import io.github.yjrqz777.browserpicker.data.PrefsKeys
 import io.github.yjrqz777.browserpicker.data.RuleAction
+import io.github.yjrqz777.browserpicker.data.RuleCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +22,75 @@ class InterceptDecisionTest {
             "com.quark.browser"
         )
     )
+
+    @Test
+    fun disablingModulePrecedesAllRoutingAndInAppDetection() {
+        val disabled = defaultConfig.copy(
+            moduleEnabled = false,
+            interceptCustomTabs = true,
+            interceptInAppWebView = true,
+            portalBrowser = "mark.via",
+            domainRules = listOf(DomainRule("example.org", RuleAction.OPEN_APP, "app.video")),
+            appRules = listOf(AppRule("com.tencent.mm", RuleAction.DIRECT, "mark.via"))
+        )
+        val request = InterceptRequest(
+            action = InterceptDecision.ACTION_VIEW, url = "https://example.org/video",
+            callingPackage = "com.tencent.mm", targetPackage = "com.android.chrome"
+        )
+        for (input in listOf(
+            request, request.copy(isCustomTab = true),
+            request.copy(userId = 999, action = null, targetPackage = "com.tencent.mm", isInAppWebView = true),
+            request.copy(callingPackage = "com.miui.contentextension", isSystemResolver = true)
+        )) {
+            assertEquals(DecisionResult.Allow("module_disabled"), InterceptDecision.decide(input, disabled))
+        }
+    }
+
+    @Test
+    fun rememberedAppReplacesExactRuleAndDoesNotLoopWhenAppReturnsToBrowser() {
+        val rules = DomainRule.replace(
+            listOf(DomainRule("*.example.org", RuleAction.BYPASS), DomainRule("m.example.org", RuleAction.ASK)),
+            DomainRule("M.Example.org.", RuleAction.OPEN_APP, "app.video")
+        )
+        val restored = RuleCodec.decodeDomainRules(RuleCodec.encodeDomainRules(rules))
+        assertEquals(2, restored.size)
+        assertEquals("app.video", restored.first().preferredApp("m.example.org", "com.tencent.mm"))
+        assertEquals(null, restored.first().preferredApp("other.example.org", "com.tencent.mm"))
+        val config = defaultConfig.copy(domainRules = restored)
+        val request = InterceptRequest(
+            action = InterceptDecision.ACTION_VIEW, url = "https://m.example.org/next?id=11",
+            callingPackage = "com.tencent.mm", targetPackage = "com.android.chrome"
+        )
+        assertEquals(
+            DecisionResult.RedirectToPicker(PrefsKeys.REASON_DOMAIN_APP),
+            InterceptDecision.decide(request, config)
+        )
+        assertEquals(
+            DecisionResult.Allow("link_app_self_navigation"),
+            InterceptDecision.decide(request.copy(callingPackage = "app.video"), config)
+        )
+        assertEquals(
+            DecisionResult.Allow("domain_rule_bypass"),
+            InterceptDecision.decide(request.copy(url = "https://other.example.org/"), config)
+        )
+    }
+
+    @Test
+    fun rememberingBrowserAfterAppRestoresBrowserRouting() {
+        val rules = DomainRule.replace(
+            listOf(DomainRule("example.org", RuleAction.OPEN_APP, "app.video")),
+            DomainRule("example.org", RuleAction.DIRECT, "mark.via")
+        )
+        val request = InterceptRequest(
+            action = InterceptDecision.ACTION_VIEW, url = "https://example.org/",
+            callingPackage = "com.tencent.mm", targetPackage = "com.android.chrome"
+        )
+        assertEquals(1, rules.size)
+        assertEquals(
+            DecisionResult.RedirectDirect("mark.via", false, "domain_rule_direct"),
+            InterceptDecision.decide(request, defaultConfig.copy(domainRules = rules))
+        )
+    }
 
     @Test
     fun allowsWhenModuleDisabled() {

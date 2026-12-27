@@ -183,6 +183,7 @@
             <Button
                 android:id="@+id/btn_bypass_original"
                 style="@style/ActionButton"
+                android:accessibilityLiveRegion="polite"
                 android:layout_width="match_parent"
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"

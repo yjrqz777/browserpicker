@@ -1,12 +1,17 @@
 package io.github.yjrqz777.browserpicker.xposed
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Process
+import android.os.SystemClock
+import android.os.UserHandle
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
@@ -25,11 +30,14 @@ class SystemServerHook(
         private const val TAG = BrowserPickerModule.TAG
         private const val TARGET_CLASS = "com.android.server.wm.ActivityStartInterceptor"
         private const val BROWSER_PROBE_INTERVAL_MS = 60_000L
+        private const val RESUME_PREFIX = "io.github.yjrqz777.browserpicker.resume:"
     }
 
     private var hookHandle: XposedInterface.HookHandle? = null
 
     private val bypassStore = PendingBypassStore<BypassRecord>()
+    private val profileStarts = PendingBypassStore<ProfileStart>(now = SystemClock::elapsedRealtime)
+    private var createOriginalSender: Method? = null
 
     private var fIntent: Field? = null
     private var fRInfo: Field? = null
@@ -106,7 +114,12 @@ class SystemServerHook(
     private fun handleIntercept(instance: Any): Boolean {
         val origIntent = fIntent?.get(instance) as? Intent ?: return false
         val callingPackage = fCallingPackage?.get(instance) as? String
+        if (consumeProfileResume(instance, origIntent, callingPackage)) return false
         handleReplayBypassRequest(instance, origIntent, callingPackage)?.let { return it }
+
+        // 已经弹出的选择窗仍能按原方式放行；新请求在探测浏览器或读取链接前退出。
+        val baseConfig = configCache.snapshot
+        if (!baseConfig.moduleEnabled) return false
 
         val origRInfo = fRInfo?.get(instance) as? ResolveInfo
         val origAInfo = fAInfo?.get(instance) as? ActivityInfo
@@ -121,7 +134,6 @@ class SystemServerHook(
             ?: origRInfo?.activityInfo?.name
             ?: origIntent.component?.className
 
-        val baseConfig = configCache.snapshot
         val mergedConfig = maybeMergeProbedBrowsers(instance, baseConfig)
 
         var url = origIntent.dataString?.let { UrlCleaner.unwrapRedirectUrl(it) }
@@ -172,12 +184,19 @@ class SystemServerHook(
             )
 
             is DecisionResult.RedirectToPicker -> {
-                val token = bypassStore.put(
+                val uid = fCallingUid?.get(instance) as? Int ?: return false
+                if (uid < 0 || userId < 0) return false
+                val secondary = userId != 0 || UserHandle.getUserHandleForUid(uid) != Process.myUserHandle()
+                // 不能用主用户的占位跳转重建双开请求。无法保留原用户时让原请求继续执行。
+                val sender = if (secondary) {
+                    createProfileSender(instance, origIntent, callingPackage, uid, userId) ?: return false
+                } else null
+                val token = if (secondary) null else bypassStore.put(
                     BypassRecord(
                         intent = Intent(origIntent),
                         rInfo = origRInfo,
                         aInfo = origAInfo,
-                        callingUid = (fCallingUid?.get(instance) as? Int) ?: 0,
+                        callingUid = uid,
                         callingPid = (fCallingPid?.get(instance) as? Int) ?: 0,
                         realCallingUid = (fRealCallingUid?.get(instance) as? Int)
                             ?: ((fCallingUid?.get(instance) as? Int) ?: 0),
@@ -199,14 +218,55 @@ class SystemServerHook(
                     isInAppWebView = isInAppWebView,
                     userId = userId,
                     reason = decision.reason,
-                    bypassToken = token
+                    bypassToken = token,
+                    profileSender = sender
                 )
             }
         }
     }
 
     /**
-     * 处理模块界面发起的「按原方式放行」请求：
+     * 使用系统为原始请求生成的不可变、一次性 IntentSender。微信私有参数保留在系统侧，
+     * 不从主用户重新拼装扫码请求。identifier 区分只有 extras 不同的连续扫码。
+     */
+    private fun createProfileSender(
+        instance: Any, original: Intent, caller: String?, uid: Int, userId: Int
+    ): IntentSender? {
+        if (Build.VERSION.SDK_INT < 29 || caller.isNullOrBlank() || fUserId == null) return null
+        val method = createOriginalSender ?: return null
+        val field = fIntent ?: return null
+        val token = profileStarts.put(ProfileStart(caller, uid, userId, original.identifier))
+        val sender = runCatching {
+            try {
+                field.set(instance, Intent(original).apply { identifier = RESUME_PREFIX + token })
+                val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                method.invoke(instance, uid, flags) as? IntentSender
+            } finally {
+                field.set(instance, original)
+            }
+        }.getOrNull()
+        if (sender == null) {
+            profileStarts.take(token)
+            module.log(Log.WARN, TAG, "Cannot preserve profile start; leaving original request unchanged")
+        }
+        return sender
+    }
+
+    private fun consumeProfileResume(instance: Any, intent: Intent, caller: String?): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val id = intent.identifier ?: return false
+        if (!id.startsWith(RESUME_PREFIX)) return false
+        val uid = fCallingUid?.get(instance) as? Int ?: return false
+        val user = fUserId?.get(instance) as? Int ?: return false
+        val start = profileStarts.take(id.removePrefix(RESUME_PREFIX)) {
+            it.matches(caller, uid, user)
+        } ?: return false
+        intent.identifier = start.identifier
+        return true
+    }
+
+    /**
+     * 处理同一用户下模块界面发起的「按原方式放行」请求：
      * 在 `system_server` 内取出暂存的原始请求，原位恢复 Intent 与解析结果后直接放行，
      * 避免由模块进程重放第三方私有 Activity 时触发双开选择框或权限失败。
      */
@@ -228,7 +288,7 @@ class SystemServerHook(
         val token = origIntent.getStringExtra(PrefsKeys.EXTRA_BYPASS_TOKEN).orEmpty()
         val record = bypassStore.take(token)
         if (record == null) {
-            module.log(Log.WARN, TAG, "Bypass token missing or expired: $token")
+            module.log(Log.WARN, TAG, "Bypass token missing or expired")
             return false
         }
         val restored = restoreOriginalStart(instance, record)
@@ -239,7 +299,7 @@ class SystemServerHook(
                 "Replayed original start via token: caller=${record.callingPackage}, target=${record.aInfo?.packageName}, user=${record.userId}"
             )
         } else {
-            module.log(Log.WARN, TAG, "Failed to restore original start for token: $token")
+            module.log(Log.WARN, TAG, "Failed to restore original start")
         }
         return restored
     }
@@ -346,7 +406,8 @@ class SystemServerHook(
         isInAppWebView: Boolean,
         userId: Int,
         reason: String,
-        bypassToken: String
+        bypassToken: String?,
+        profileSender: IntentSender?
     ): Boolean {
         val pickerIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             component = ComponentName(PrefsKeys.MODULE_PACKAGE, PrefsKeys.PICKER_ACTIVITY_CLASS)
@@ -358,7 +419,12 @@ class SystemServerHook(
             putExtra(PrefsKeys.EXTRA_IS_IN_APP_WEBVIEW, isInAppWebView)
             putExtra(PrefsKeys.EXTRA_SOURCE_USER_ID, userId)
             putExtra(PrefsKeys.EXTRA_DECISION_REASON, reason)
-            putExtra(PrefsKeys.EXTRA_BYPASS_TOKEN, bypassToken)
+            if (profileSender != null) {
+                putExtra(PrefsKeys.EXTRA_PROFILE_SENDER, profileSender)
+                putExtra(PrefsKeys.EXTRA_PROFILE_DEADLINE, SystemClock.elapsedRealtime() + PendingBypassStore.DEFAULT_TTL_MS)
+            } else {
+                putExtra(PrefsKeys.EXTRA_BYPASS_TOKEN, bypassToken)
+            }
         }
 
         val applied = rewriteAndResolve(
@@ -593,6 +659,14 @@ class SystemServerHook(
     }
 
     private fun cacheFields(clazz: Class<*>) {
+        // 部分系统没有这个辅助方法，不能影响主用户的正常拦截。
+        createOriginalSender = runCatching {
+            findMethodInHierarchy(clazz) { method ->
+                method.name == "createIntentSenderForOriginalIntent" &&
+                    method.returnType == IntentSender::class.java &&
+                    method.parameterTypes.contentEquals(arrayOf(Integer.TYPE, Integer.TYPE))
+            }
+        }.getOrNull()
         fIntent = findFieldInHierarchy(clazz, "mIntent")
         fRInfo = findFieldInHierarchy(clazz, "mRInfo")
         fAInfo = findFieldInHierarchy(clazz, "mAInfo")

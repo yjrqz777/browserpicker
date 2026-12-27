@@ -128,19 +128,19 @@ object InterceptDecision {
             return DecisionResult.Allow("app_rule_bypass")
         }
 
-        val host = DomainRule.normalizeHost(request.host ?: UrlCleaner.extractHost(url))
-        val domainRule = if (host != null) {
-            config.domainRules
-                .filter { it.matches(host) }
-                .maxByOrNull { it.specificityScore() }
-        } else {
-            null
-        }
+        val host = request.host ?: UrlCleaner.extractHost(url)
+        val domainRule = DomainRule.bestMatch(config.domainRules, host)
 
         if (domainRule != null) {
             return when (domainRule.action) {
                 RuleAction.BYPASS -> DecisionResult.Allow("domain_rule_bypass")
                 RuleAction.ASK -> DecisionResult.RedirectToPicker("domain_rule_ask")
+                // 普通应用可能只支持部分路径。由选择窗进程重新检查完整链接，不能当浏览器强制跳转。
+                RuleAction.OPEN_APP -> when {
+                    caller == domainRule.targetBrowser -> DecisionResult.Allow("link_app_self_navigation")
+                    domainRule.preferredApp(host, caller) == null -> DecisionResult.RedirectToPicker("direct_rule_missing_target")
+                    else -> DecisionResult.RedirectToPicker(PrefsKeys.REASON_DOMAIN_APP)
+                }
                 RuleAction.DIRECT -> resolveDirectDecision(
                     desiredBrowser = domainRule.targetBrowser,
                     currentTarget = target,
@@ -156,7 +156,7 @@ object InterceptDecision {
         if (appRule != null) {
             return when (appRule.action) {
                 RuleAction.BYPASS -> DecisionResult.Allow("app_rule_bypass")
-                RuleAction.ASK -> DecisionResult.RedirectToPicker("app_rule_ask")
+                RuleAction.ASK, RuleAction.OPEN_APP -> DecisionResult.RedirectToPicker("app_rule_ask")
                 RuleAction.DIRECT -> resolveDirectDecision(
                     desiredBrowser = appRule.targetBrowser,
                     currentTarget = target,

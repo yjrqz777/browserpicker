@@ -1,12 +1,18 @@
 package io.github.yjrqz777.browserpicker.xposed
 
+import java.util.UUID
+
+/** 恢复时核对系统提供的调用者和目标用户，不能只按包名匹配主应用与分身。 */
+internal data class ProfileStart(val caller: String, val uid: Int, val userId: Int, val identifier: String?) {
+    fun matches(packageName: String?, callingUid: Int, targetUser: Int): Boolean =
+        caller == packageName && uid == callingUid && userId == targetUser
+}
+
 /**
  * `system_server` 侧一次性放行令牌存储。
  *
- * 拦截网页跳转时，把完整的原始请求（含原 Intent、解析结果与原调用者身份）暂存在
- * `system_server` 内存中，只把一个令牌交给模块界面。用户点击「按原方式放行」后，
- * 模块把令牌回传给 `system_server`，由系统进程原位恢复原始跳转，
- * 从而绕开跨进程重放私有 Activity 与双开用户选择框。
+ * 主用户暂存完整的原始请求，由选择窗回传令牌。双开请求交由系统的 IntentSender
+ * 保存，这里只记录重入时需要核对的身份和原 identifier。
  *
  * 纯 Kotlin 实现（不含 Android 依赖），便于单元测试校验过期、容量与一次性消费行为。
  */
@@ -21,22 +27,16 @@ class PendingBypassStore<T>(
         const val DEFAULT_TTL_MS = 60_000L
     }
 
-    private data class Entry<T>(
-        val token: String,
-        val payload: T,
-        val createdAtMs: Long
-    )
+    private data class Entry<T>(val payload: T, val createdAtMs: Long)
 
     private val lock = Any()
     private val records = LinkedHashMap<String, Entry<T>>()
-    private var counter = 0L
 
     fun put(payload: T): String = synchronized(lock) {
         purgeExpiredLocked()
-        counter += 1
         val timestamp = now()
-        val token = "bp-$counter-$timestamp"
-        records[token] = Entry(token, payload, timestamp)
+        val token = UUID.randomUUID().toString()
+        records[token] = Entry(payload, timestamp)
         while (records.size > maxEntries) {
             val oldestToken = records.keys.firstOrNull() ?: break
             records.remove(oldestToken)
@@ -47,10 +47,11 @@ class PendingBypassStore<T>(
     /**
      * 取出并删除令牌对应的原始请求；过期或不存在时返回 null。
      */
-    fun take(token: String): T? = synchronized(lock) {
+    fun take(token: String, matches: (T) -> Boolean = { true }): T? = synchronized(lock) {
         purgeExpiredLocked()
-        val entry = records.remove(token) ?: return null
-        if (now() - entry.createdAtMs > ttlMs) return null
+        val entry = records[token] ?: return null
+        if (!matches(entry.payload)) return null
+        records.remove(token)
         entry.payload
     }
 
@@ -65,11 +66,6 @@ class PendingBypassStore<T>(
 
     private fun purgeExpiredLocked() {
         val current = now()
-        val expired = records.values
-            .filter { current - it.createdAtMs > ttlMs }
-            .map { it.token }
-        for (token in expired) {
-            records.remove(token)
-        }
+        records.entries.removeAll { current - it.value.createdAtMs >= ttlMs }
     }
 }

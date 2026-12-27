@@ -57,10 +57,13 @@ object PrefsKeys {
     const val EXTRA_ORIGINAL_TARGET_PACKAGE = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_PACKAGE"
     const val EXTRA_ORIGINAL_TARGET_ACTIVITY = "io.yjrqz777.browserpicker.extra.ORIGINAL_TARGET_ACTIVITY"
     const val EXTRA_BYPASS_TOKEN = "io.yjrqz777.browserpicker.extra.BYPASS_TOKEN"
+    const val EXTRA_PROFILE_SENDER = "io.yjrqz777.browserpicker.extra.PROFILE_SENDER"
+    const val EXTRA_PROFILE_DEADLINE = "io.yjrqz777.browserpicker.extra.PROFILE_DEADLINE"
     const val EXTRA_IS_CUSTOM_TAB = "io.yjrqz777.browserpicker.extra.IS_CUSTOM_TAB"
     const val EXTRA_IS_IN_APP_WEBVIEW = "io.yjrqz777.browserpicker.extra.IS_IN_APP_WEBVIEW"
     const val EXTRA_SOURCE_USER_ID = "io.yjrqz777.browserpicker.extra.SOURCE_USER_ID"
     const val EXTRA_DECISION_REASON = "io.yjrqz777.browserpicker.extra.DECISION_REASON"
+    const val REASON_DOMAIN_APP = "domain_rule_app"
 
     val IN_APP_WEBVIEW_ACTIVITY_KEYWORDS: List<String> = listOf(
         "webview",

@@ -1,14 +1,17 @@
 package io.github.yjrqz777.browserpicker.ui.picker
 
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.view.WindowInsets
 import android.view.View
@@ -50,6 +53,12 @@ class PickerActivity : ThemedActivity() {
     private var isInAppWebView: Boolean = false
     private var sourceUserId: Int = 0
     private var decisionReason: String = ""
+    private var waitingForProfile = false
+    private val profileTimeout = Runnable {
+        if (waitingForProfile && !isFinishing && !isDestroyed) {
+            profileResumeFailed()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,12 +92,42 @@ class PickerActivity : ThemedActivity() {
         )
         val cleaned = if (autoClean) UrlCleaner.cleanTrackingParams(incomingUrl) else incomingUrl
         currentUrl = savedInstanceState?.getString("url") ?: cleaned
+        val autoCleaned = autoClean && cleaned != incomingUrl && currentUrl == cleaned
+        if (savedInstanceState == null && decisionReason == PrefsKeys.REASON_DOMAIN_APP) {
+            val preferred = rememberedApp()
+            if (preferred != null) {
+                // 完成路径匹配后才显示选择窗，避免成功直达时闪一下弹窗。
+                val dim = window.attributes.dimAmount
+                window.setDimAmount(0f)
+                linkTask = BrowserScanner.scanLinkAppsAsync(this, currentUrl, preferred) { apps ->
+                    if (isFinishing || isDestroyed) return@scanLinkAppsAsync
+                    val app = apps.firstOrNull { it.packageName == preferred }
+                    if (app != null && rememberedApp() == preferred && openLinkApp(app, remember = false)) {
+                        return@scanLinkAppsAsync
+                    }
+                    window.setDimAmount(dim)
+                    showPicker(autoCleaned)
+                }
+                return
+            }
+        }
+        showPicker(autoCleaned)
+    }
 
+    private fun rememberedApp(): String? {
+        // 目标包只从用户自己的精确域名规则读取，不接受 Intent 指定。
+        if (!ConfigStore.getBoolean(this, PrefsKeys.KEY_MODULE_ENABLED, PrefsKeys.DEFAULT_MODULE_ENABLED)) return null
+        val host = UrlCleaner.extractHost(currentUrl) ?: return null
+        val rules = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES))
+        return DomainRule.bestMatch(rules, host)?.preferredApp(host, callingPackageName)
+    }
+
+    private fun showPicker(autoCleaned: Boolean) {
         binding = ActivityPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         sizePicker()
-        setupHeaderAndActions(autoCleaned = autoClean && cleaned != incomingUrl && currentUrl == cleaned)
+        setupHeaderAndActions(autoCleaned)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::cancelPicker
@@ -123,6 +162,17 @@ class PickerActivity : ThemedActivity() {
             if (params.width != width) {
                 params.width = width
                 binding.pickerSheet.layoutParams = params
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (waitingForProfile) {
+            waitingForProfile = false
+            binding.root.removeCallbacks(profileTimeout)
+            if (!isFinishing && !isChangingConfigurations) {
+                completeBypass(true, "profile_resume_sent")
             }
         }
     }
@@ -221,6 +271,7 @@ class PickerActivity : ThemedActivity() {
         }
 
         binding.btnOpenSettings.setOnClickListener {
+            if (waitingForProfile) return@setOnClickListener
             startActivity(Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
@@ -268,13 +319,14 @@ class PickerActivity : ThemedActivity() {
                 val size = (28 * resources.displayMetrics.density).toInt()
                 app.icon?.setBounds(0, 0, size, size)
                 button.setCompoundDrawablesRelative(app.icon, null, null, null)
-                button.setOnClickListener { openLinkApp(app) }
+                button.setOnClickListener { openLinkApp(app, binding.checkRememberDomain.isChecked) }
             }
             container.visibility = if (apps.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
-    private fun openLinkApp(app: LinkApp) {
+    private fun openLinkApp(app: LinkApp, remember: Boolean): Boolean {
+        if (waitingForProfile) return false
         val target = Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl).normalizeScheme())
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .setClassName(app.packageName, app.activityName)
@@ -283,8 +335,9 @@ class PickerActivity : ThemedActivity() {
         if (!launched) {
             Toast.makeText(this, getString(R.string.open_link_app_failed, app.label), Toast.LENGTH_SHORT).show()
         }
-        // 直达仅对这一次有效，不把普通应用写成域名默认浏览器。
+        rememberSelection(RuleAction.OPEN_APP, app.packageName, launched, remember)
         recordLaunch(app.packageName, launched, "link_app")
+        return launched
     }
 
     private fun showEditUrlDialog() {
@@ -360,13 +413,9 @@ class PickerActivity : ThemedActivity() {
     }
 
     private fun onBrowserSelected(browser: BrowserInfo) {
+        if (waitingForProfile) return
         val launched = launchBrowser(browser)
-        if (launched && binding.checkRememberDomain.isChecked) {
-            val host = UrlCleaner.extractHost(currentUrl)
-            if (!host.isNullOrEmpty()) {
-                saveDomainRule(host, RuleAction.DIRECT, browser.packageName)
-            }
-        }
+        rememberSelection(RuleAction.DIRECT, browser.packageName, launched)
         if (launched && isCustomTab) {
             ConfigStore.putBoolean(
                 this,
@@ -378,7 +427,7 @@ class PickerActivity : ThemedActivity() {
         recordLaunch(browser.packageName, launched, decisionReason.ifEmpty { "picker_launch" })
     }
 
-    private fun recordLaunch(targetPackage: String, launched: Boolean, reason: String) {
+    private fun recordLaunch(targetPackage: String, launched: Boolean, reason: String, failure: String = "launch_failed") {
         InterceptLogStore.append(
             this,
             InterceptLogEntry(
@@ -389,7 +438,7 @@ class PickerActivity : ThemedActivity() {
                 url = currentUrl,
                 isCustomTab = isCustomTab,
                 sourceUserId = sourceUserId,
-                note = if (launched) reason else "launch_failed"
+                note = if (launched) reason else failure
             )
         )
         if (launched) finish()
@@ -428,39 +477,67 @@ class PickerActivity : ThemedActivity() {
     }
 
     private fun onBypassOriginal() {
-        val replayed = replayViaSystemServer()
-        val launched = replayed || launchLocalFallback()
-        if (launched && binding.checkRememberDomain.isChecked) {
-            val host = UrlCleaner.extractHost(currentUrl)
-            if (!host.isNullOrEmpty()) {
-                saveDomainRule(host, RuleAction.BYPASS, null)
+        if (sourceUserId != 0 || intent.hasExtra(PrefsKeys.EXTRA_PROFILE_SENDER)) {
+            // 发送未抛异常不等于发生了页面切换。等待选择窗离开前台，不在主用户重拼链接。
+            if (resumeProfileStart()) {
+                setProfileWaiting(true)
+                binding.root.postDelayed(profileTimeout, 2_000L)
+            } else {
+                profileResumeFailed()
             }
+            return
         }
-
-        InterceptLogStore.append(
-            this,
-            InterceptLogEntry(
-                timestampMs = System.currentTimeMillis(),
-                callingPackage = callingPackageName.ifEmpty { "manual" },
-                originalTargetPackage = originalTargetPackage.ifEmpty { "unknown" },
-                selectedBrowser = "bypass:${originalTargetPackage.ifEmpty { "system" }}",
-                url = currentUrl,
-                isCustomTab = isCustomTab,
-                sourceUserId = sourceUserId,
-                note = when {
-                    replayed -> "user_bypass_replay"
-                    launched -> "user_bypass_local"
-                    else -> "bypass_failed"
-                }
-            )
-        )
-        if (launched) finish()
+        val replayed = replayViaSystemServer()
+        completeBypass(replayed || launchLocalFallback(), if (replayed) "user_bypass_replay" else "user_bypass_local")
     }
 
-    /**
-     * 把一次性令牌回传给 `system_server`，由系统进程原位恢复原始跳转。
-     * 这是唯一能正确处理「微信多开」「第三方私有内置网页」的放行路径。
-     */
+    private fun completeBypass(launched: Boolean, reason: String) {
+        rememberSelection(RuleAction.BYPASS, null, launched)
+        recordLaunch("bypass:${originalTargetPackage.ifEmpty { "system" }}", launched, reason, "bypass_failed")
+    }
+
+    private fun setProfileWaiting(waiting: Boolean) {
+        waitingForProfile = waiting
+        // 等待期间固定点击时的域名和勾选状态。一次性请求无法再次发送。
+        binding.pickerUrl.isEnabled = !waiting
+        binding.btnCleanUrl.isEnabled = !waiting
+        binding.checkRememberDomain.isEnabled = !waiting
+        binding.btnBypassOriginal.isEnabled = false
+        binding.btnBypassOriginal.setText(if (waiting) R.string.profile_resuming else R.string.profile_resume_failed)
+    }
+
+    private fun profileResumeFailed() {
+        setProfileWaiting(false)
+        completeBypass(false, "bypass_failed")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resumeProfileStart(): Boolean {
+        return runCatching {
+            val deadline = intent.getLongExtra(PrefsKeys.EXTRA_PROFILE_DEADLINE, 0L)
+            if (SystemClock.elapsedRealtime() >= deadline || !hasWindowFocus()) return@runCatching false
+            val sender = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(PrefsKeys.EXTRA_PROFILE_SENDER, IntentSender::class.java)
+            } else {
+                intent.getParcelableExtra<IntentSender>(PrefsKeys.EXTRA_PROFILE_SENDER)
+            } ?: return@runCatching false
+            if (callingPackageName.isBlank() || sender.creatorPackage != callingPackageName) {
+                return@runCatching false
+            }
+            val options = if (Build.VERSION.SDK_INT >= 34) {
+                val mode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                } else {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode).toBundle()
+            } else null
+            startIntentSender(sender, null, 0, 0, 0, options)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 同一用户的旧式回放请求，双开场景不走这条路径。 */
     private fun replayViaSystemServer(): Boolean {
         if (bypassToken.isBlank()) return false
         val replayIntent = Intent(PrefsKeys.ACTION_REPLAY_BYPASS).apply {
@@ -527,20 +604,21 @@ class PickerActivity : ThemedActivity() {
         return true
     }
 
-    private fun saveDomainRule(
-        host: String,
-        action: RuleAction = RuleAction.DIRECT,
-        browserPackage: String? = null
+    private fun rememberSelection(
+        action: RuleAction,
+        targetPackage: String?,
+        launched: Boolean,
+        remember: Boolean = binding.checkRememberDomain.isChecked
     ) {
-        val existing = RuleCodec.decodeDomainRules(ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, ""))
-            .filterNot { it.pattern.equals(host, ignoreCase = true) }
-            .toMutableList()
-        existing.add(0, DomainRule(pattern = host, action = action, targetBrowser = browserPackage))
-        ConfigStore.putString(this, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(existing))
-        val tip = if (action == RuleAction.BYPASS) {
-            "已记住域名 $host 自动放行"
-        } else {
-            "已记住域名 $host 的浏览器规则"
+        val rule = DomainRule.forSelection(currentUrl, action, targetPackage, remember, launched) ?: return
+        ConfigStore.saveDomainRule(this, rule)
+        val host = rule.pattern
+        val tip = when {
+            packageName == PrefsKeys.MODULE_PACKAGE && ConfigStore.isPending(this, PrefsKeys.KEY_DOMAIN_RULES) ->
+                "已在本机保存 $host，等待同步到框架"
+            action == RuleAction.BYPASS -> "已记住域名 $host 自动放行"
+            action == RuleAction.OPEN_APP -> "已记住域名 $host 的应用"
+            else -> "已记住域名 $host 的浏览器规则"
         }
         Toast.makeText(this, tip, Toast.LENGTH_SHORT).show()
     }

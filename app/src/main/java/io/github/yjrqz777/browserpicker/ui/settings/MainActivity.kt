@@ -338,6 +338,7 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
         binding.switchModuleEnabled.setOnCheckedChangeListener { _, isChecked ->
             if (updatingSwitches) return@setOnCheckedChangeListener
             saveBooleanPref(PrefsKeys.KEY_MODULE_ENABLED, isChecked)
+            updateMasterSwitchHint()
         }
 
         binding.switchCustomTabs.setOnCheckedChangeListener { _, isChecked ->
@@ -541,6 +542,15 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
         }
     }
 
+    private fun updateMasterSwitchHint() {
+        binding.moduleEnabledHint.setText(when {
+            packageName == PrefsKeys.MODULE_PACKAGE && ConfigStore.isPending(this, PrefsKeys.KEY_MODULE_ENABLED) ->
+                R.string.intercept_pending
+            binding.switchModuleEnabled.isChecked -> R.string.intercept_enabled
+            else -> R.string.intercept_disabled
+        })
+    }
+
     private fun loadSwitchesIntoUi() {
         updatingSwitches = true
         binding.switchModuleEnabled.isChecked = ConfigStore.getBoolean(
@@ -548,6 +558,7 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
             PrefsKeys.KEY_MODULE_ENABLED,
             PrefsKeys.DEFAULT_MODULE_ENABLED
         )
+        updateMasterSwitchHint()
         binding.switchCustomTabs.isChecked = ConfigStore.getBoolean(
             this,
             PrefsKeys.KEY_INTERCEPT_CUSTOM_TABS,
@@ -972,17 +983,7 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
 
             if (isDomain) {
                 val normalized = DomainRule.normalizeDomainPattern(rawKey)
-                val existing = RuleCodec.decodeDomainRules(
-                    ConfigStore.getString(this, PrefsKeys.KEY_DOMAIN_RULES, "")
-                )
-                    .filterNot { it.pattern.equals(normalized, ignoreCase = true) }
-                    .toMutableList()
-                existing.add(0, DomainRule(normalized, selectedAction, targetBrowser))
-                ConfigStore.putString(
-                    this,
-                    PrefsKeys.KEY_DOMAIN_RULES,
-                    RuleCodec.encodeDomainRules(existing)
-                )
+                ConfigStore.saveDomainRule(this, DomainRule(normalized, selectedAction, targetBrowser))
                 refreshDomainRulesSection()
             } else {
                 val existing = RuleCodec.decodeAppRules(
@@ -1010,6 +1011,7 @@ class MainActivity : ThemedActivity(), App.ServiceStateListener {
         return when (action) {
             RuleAction.ASK -> "动作: 始终询问"
             RuleAction.BYPASS -> "动作: 直接放行（不拦截）"
+            RuleAction.OPEN_APP -> "动作: 用应用打开（${targetBrowser.orEmpty()}）"
             RuleAction.DIRECT -> {
                 val label = scannedBrowsers.firstOrNull { it.packageName == targetBrowser }?.label
                 if (label != null) {

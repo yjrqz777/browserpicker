@@ -48,17 +48,18 @@ object BrowserScanner {
     internal fun scanLinkAppsAsync(
         context: Context,
         url: String,
+        preferredPackage: String? = null,
         onLoaded: (List<LinkApp>) -> Unit
     ): Future<*> {
         val app = context.applicationContext
         return worker.submit {
-            val apps = runCatching { findLinkApps(app, Uri.parse(url).normalizeScheme()) }
+            val apps = runCatching { findLinkApps(app, Uri.parse(url).normalizeScheme(), preferredPackage) }
                 .getOrDefault(emptyList())
             mainThread.post { onLoaded(apps) }
         }
     }
 
-    private fun findLinkApps(context: Context, uri: Uri): List<LinkApp> {
+    private fun findLinkApps(context: Context, uri: Uri, preferredPackage: String?): List<LinkApp> {
         val host = uri.host ?: return emptyList()
         if (uri.userInfo != null || uri.scheme !in setOf("http", "https")) return emptyList()
         val pm = context.packageManager
@@ -69,7 +70,7 @@ object BrowserScanner {
         // 用户主动选择直达，不要求应用已经是系统默认处理器。
         val flags = PackageManager.MATCH_ALL or PackageManager.GET_RESOLVED_FILTER
         val candidates = queryActivitiesCompat(pm, intent, flags)
-        val hint = linkPackageHint(host)
+        val hint = preferredPackage ?: linkPackageHint(host)
         val extra = if (hint != null && hint !in excluded && candidates.none { it.activityInfo?.packageName == hint }) {
             queryActivitiesCompat(pm, Intent(intent).setPackage(hint), flags)
         } else emptyList()

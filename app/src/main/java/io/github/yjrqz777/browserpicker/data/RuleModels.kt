@@ -7,7 +7,8 @@ import java.util.Locale
 enum class RuleAction {
     ASK,
     DIRECT,
-    BYPASS;
+    BYPASS,
+    OPEN_APP;
 
     companion object {
         fun fromString(raw: String?): RuleAction {
@@ -37,6 +38,12 @@ data class DomainRule(
         targetBrowser = targetBrowser?.trim()?.ifEmpty { null }
     )
 
+    /** 应用选择只对当前精确主机生效，应用自己回退到浏览器时不再转回应用。 */
+    fun preferredApp(host: String?, caller: String?): String? {
+        if (action != RuleAction.OPEN_APP || pattern != normalizeHost(host)) return null
+        return targetBrowser?.takeUnless { it.isBlank() || it == caller }
+    }
+
     fun matches(host: String?): Boolean {
         val normalizedHost = normalizeHost(host) ?: return false
         val normalizedPattern = normalizeDomainPattern(pattern)
@@ -59,6 +66,32 @@ data class DomainRule(
     }
 
     companion object {
+        fun forSelection(
+            url: String, action: RuleAction, targetPackage: String?, remember: Boolean, launched: Boolean
+        ): DomainRule? {
+            if (!remember || !launched || !UrlCleaner.isWebUrl(url)) return null
+            val host = UrlCleaner.extractHost(url) ?: return null
+            return when (action) {
+                RuleAction.OPEN_APP, RuleAction.DIRECT ->
+                    if (targetPackage.isNullOrBlank()) null else DomainRule(host, action, targetPackage)
+                RuleAction.BYPASS -> DomainRule(host, action)
+                RuleAction.ASK -> null
+            }
+        }
+
+        fun bestMatch(rules: List<DomainRule>, host: String?): DomainRule? {
+            val normalized = normalizeHost(host) ?: return null
+            return rules.asSequence().filter { it.matches(normalized) }
+                .maxByOrNull { it.specificityScore() }
+        }
+
+        fun replace(rules: List<DomainRule>, rule: DomainRule): List<DomainRule> {
+            val replacement = rule.normalized()
+            return listOf(replacement) + rules.filterNot {
+                normalizeDomainPattern(it.pattern) == replacement.pattern
+            }
+        }
+
         fun normalizeHost(host: String?): String? {
             val trimmed = host?.trim()?.trimEnd('.')?.lowercase(Locale.ROOT)
             return if (trimmed.isNullOrEmpty()) null else trimmed

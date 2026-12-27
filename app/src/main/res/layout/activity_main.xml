@@ -125,9 +125,54 @@
                         tools:text="框架：LSPosed 2.2.2（API 102）" />
 
                     <LinearLayout
+                        android:id="@+id/row_module_enabled"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:background="?android:attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="8dp"
+                        android:paddingVertical="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/intercept_master"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:id="@+id/module_enabled_hint"
+                                android:text="@string/intercept_enabled"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <Switch
+                            android:minHeight="48dp"
+                            android:saveEnabled="false"
+                            android:id="@+id/switch_module_enabled"
+                            android:contentDescription="@string/intercept_master"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            tools:ignore="UseSwitchCompatOrMaterialXml" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
                         android:baselineAligned="false">
 
                         <Button
@@ -174,54 +219,6 @@
                         android:drawableStart="@drawable/ic_settings"
                         android:text="链接处理"
                         tools:ignore="HardcodedText" />
-
-                    <LinearLayout
-                        android:id="@+id/row_module_enabled"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?android:attr/selectableItemBackground"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingVertical="10dp">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="拦截网页链接"
-                                android:textColor="@color/text_primary"
-                                android:textSize="15sp"
-                                tools:ignore="HardcodedText" />
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="关闭后由系统处理，无需重启"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="13sp"
-                                tools:ignore="HardcodedText" />
-                        </LinearLayout>
-
-                        <Switch
-                            android:minHeight="48dp"
-                            android:saveEnabled="false"
-                            android:id="@+id/switch_module_enabled"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            tools:ignore="UseSwitchCompatOrMaterialXml" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/divider" />
 
                     <LinearLayout
                         android:id="@+id/row_custom_tabs"

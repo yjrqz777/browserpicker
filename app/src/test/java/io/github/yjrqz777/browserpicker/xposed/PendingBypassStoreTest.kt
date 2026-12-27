@@ -7,6 +7,29 @@ import org.junit.Test
 class PendingBypassStoreTest {
 
     @Test
+    fun profileResumeIsBoundToOriginalCallerAndUserUntilConsumed() {
+        val store = PendingBypassStore<ProfileStart>(now = { 0L })
+        val request = ProfileStart("com.tencent.mm", 99910001, 999, "scan")
+        val token = store.put(request)
+        assertNull(store.take(token) { it.matches("com.tencent.mm", 10001, 999) })
+        assertNull(store.take(token) { it.matches("com.tencent.mm", 99910001, 0) })
+        assertNull(store.take(token) { it.matches("another.package", 99910001, 999) })
+        assertEquals("scan", store.take(token) { it.matches("com.tencent.mm", 99910001, 999) }?.identifier)
+        assertNull(store.take(token))
+    }
+
+    @Test
+    fun simultaneousScansRemainDistinctAndExpireAtTheDeadline() {
+        var time = 100L
+        val store = PendingBypassStore<ProfileStart>(now = { time })
+        val first = store.put(ProfileStart("com.tencent.mm", 99910001, 999, "first"))
+        val second = store.put(ProfileStart("com.tencent.mm", 99910001, 999, "second"))
+        assertEquals("second", store.take(second)?.identifier)
+        time += PendingBypassStore.DEFAULT_TTL_MS
+        assertNull(store.take(first))
+    }
+
+    @Test
     fun takeConsumesTokenOnlyOnce() {
         val store = PendingBypassStore<String>(now = { 1_000L })
         val token = store.put("original-request")

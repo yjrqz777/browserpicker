@@ -5,11 +5,10 @@ import android.content.SharedPreferences
 import io.github.yjrqz777.browserpicker.App
 
 /**
- * 统一双写存储：写入时同步落盘到 RemotePreferences 与本地镜像，
- * 读取时优先读 RemotePreferences，冷启动服务尚未绑定时无缝回退本地镜像，
- * 避免悬浮窗冷启动瞬间读不到主界面已配置的隐藏浏览器与排序。
+ * 本地镜像和待同步标记一起更新。框架断开或尚未绑定时，不能用旧的远端值覆盖本机编辑。
  */
 object ConfigStore {
+    private const val PENDING_KEYS = "_local_pending_keys"
 
     private fun localPrefs(context: Context): SharedPreferences {
         return context.applicationContext.getSharedPreferences(
@@ -24,9 +23,15 @@ object ConfigStore {
         }.getOrNull()
     }
 
+    private fun pendingKeys(local: SharedPreferences): Set<String> =
+        local.getStringSet(PENDING_KEYS, emptySet()).orEmpty()
+
+    fun isPending(context: Context, key: String): Boolean = key in pendingKeys(localPrefs(context))
+
+    @Synchronized
     fun getBoolean(context: Context, key: String, defaultValue: Boolean): Boolean {
-        val remote = remotePrefsOrNull()
         val local = localPrefs(context)
+        val remote = if (key in pendingKeys(local)) null else remotePrefsOrNull()
         if (remote != null && remote.contains(key)) {
             val value = remote.getBoolean(key, defaultValue)
             if (!local.contains(key) || local.getBoolean(key, defaultValue) != value) {
@@ -37,14 +42,12 @@ object ConfigStore {
         return local.getBoolean(key, defaultValue)
     }
 
-    fun putBoolean(context: Context, key: String, value: Boolean) {
-        localPrefs(context).edit().putBoolean(key, value).apply()
-        remotePrefsOrNull()?.edit()?.putBoolean(key, value)?.apply()
-    }
+    fun putBoolean(context: Context, key: String, value: Boolean) = put(context, key, value)
 
+    @Synchronized
     fun getString(context: Context, key: String, defaultValue: String = ""): String {
-        val remote = remotePrefsOrNull()
         val local = localPrefs(context)
+        val remote = if (key in pendingKeys(local)) null else remotePrefsOrNull()
         if (remote != null && remote.contains(key)) {
             val value = remote.getString(key, defaultValue) ?: defaultValue
             if (!local.contains(key) || local.getString(key, defaultValue) != value) {
@@ -55,14 +58,19 @@ object ConfigStore {
         return local.getString(key, defaultValue) ?: defaultValue
     }
 
-    fun putString(context: Context, key: String, value: String) {
-        localPrefs(context).edit().putString(key, value).apply()
-        remotePrefsOrNull()?.edit()?.putString(key, value)?.apply()
+    fun putString(context: Context, key: String, value: String) = put(context, key, value)
+
+    @Synchronized
+    fun saveDomainRule(context: Context, rule: DomainRule) {
+        val existing = RuleCodec.decodeDomainRules(getString(context, PrefsKeys.KEY_DOMAIN_RULES))
+        val updated = DomainRule.replace(existing, rule)
+        putString(context, PrefsKeys.KEY_DOMAIN_RULES, RuleCodec.encodeDomainRules(updated))
     }
 
+    @Synchronized
     fun getStringSet(context: Context, key: String): Set<String> {
-        val remote = remotePrefsOrNull()
         val local = localPrefs(context)
+        val remote = if (key in pendingKeys(local)) null else remotePrefsOrNull()
         if (remote != null && remote.contains(key)) {
             val value = remote.getStringSet(key, emptySet()).orEmpty().toSet()
             val localVal = local.getStringSet(key, emptySet()).orEmpty().toSet()
@@ -75,24 +83,55 @@ object ConfigStore {
     }
 
     fun putStringSet(context: Context, key: String, values: Set<String>) {
-        localPrefs(context).edit().putStringSet(key, HashSet(values)).apply()
-        remotePrefsOrNull()?.edit()?.putStringSet(key, HashSet(values))?.apply()
+        put(context, key, HashSet(values))
     }
 
+    @Synchronized
+    private fun put(context: Context, key: String, value: Any) {
+        val local = localPrefs(context)
+        stage(local, key, value)
+        val remote = remotePrefsOrNull() ?: return
+        val pending = pendingKeys(local)
+        upload(local, remote, local.all.filterKeys { it in pending })
+    }
+
+    internal fun stage(local: SharedPreferences, key: String, value: Any) {
+        val pending = pendingKeys(local) + key
+        val editor = local.edit().putStringSet(PENDING_KEYS, pending)
+        copyAll(mapOf(key to value), editor)
+        editor.apply()
+    }
+
+    @Synchronized
     fun syncOnServiceBound(context: Context) {
         val remote = remotePrefsOrNull() ?: return
-        val local = localPrefs(context)
-        val remoteAll = runCatching { remote.all }.getOrNull().orEmpty()
-        val localAll = local.all
+        sync(localPrefs(context), remote)
+    }
 
-        if (remoteAll.isEmpty() && localAll.isNotEmpty()) {
-            copyAll(localAll, remote.edit())
-        } else if (remoteAll.isNotEmpty()) {
-            copyAll(remoteAll, local.edit())
+    internal fun sync(local: SharedPreferences, remote: SharedPreferences) {
+        val remoteAll = runCatching { remote.all }.getOrNull() ?: return
+        val pending = pendingKeys(local)
+        val outgoing = local.all.filterKeys { it != PENDING_KEYS && (it in pending || it !in remoteAll) }
+        val incoming = remoteAll.filterKeys { it != PENDING_KEYS && it !in pending }
+        val editor = local.edit()
+        copyAll(incoming, editor)
+        editor.apply()
+        upload(local, remote, outgoing)
+    }
+
+    private fun upload(local: SharedPreferences, remote: SharedPreferences, values: Map<String, *>) {
+        if (values.isEmpty()) return
+        // libxposed 的 apply() 不返回框架写入结果。仅在远程提交确认后移除本机标记。
+        val written = runCatching {
+            val editor = remote.edit()
+            copyAll(values, editor)
+            editor.commit()
+        }.getOrDefault(false)
+        if (written) {
+            local.edit().putStringSet(PENDING_KEYS, pendingKeys(local) - values.keys).apply()
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun copyAll(source: Map<String, *>, editor: SharedPreferences.Editor) {
         for ((key, value) in source) {
             when (value) {
@@ -107,6 +146,5 @@ object ConfigStore {
                 }
             }
         }
-        editor.apply()
     }
 }

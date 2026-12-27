@@ -6,6 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuleModelsTest {
+    @Test
+    fun remembersOnlyCheckedAndSuccessfullyOpenedAppForExactHost() {
+        val url = "https://WWW.Example.org:443/video/123?share=yes"
+        fun choice(checked: Boolean, launched: Boolean) =
+            DomainRule.forSelection(url, RuleAction.OPEN_APP, "app.video", checked, launched)
+        assertEquals(null, choice(false, true))
+        assertEquals(null, choice(true, false))
+        assertEquals(DomainRule("www.example.org", RuleAction.OPEN_APP, "app.video"), choice(true, true))
+        assertEquals(null, DomainRule.forSelection(url, RuleAction.BYPASS, null, true, false))
+        assertEquals(DomainRule("www.example.org", RuleAction.BYPASS),
+            DomainRule.forSelection(url, RuleAction.BYPASS, null, true, true))
+    }
+
 
     @Test
     fun encodesAndDecodesRulesRoundTrip() {
